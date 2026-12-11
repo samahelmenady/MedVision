@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { getModeOption } from "../constants/analysisModes";
-import { useImageSlots } from "./useImageSlots";
-import { useReportChat } from "./useReportChat";
-import { useReportHistory } from "./useReportHistory";
+import { getModeOption } from "./analysisModes";
+import { useReportChat } from "../chat/useReportChat";
+import { useReportHistory } from "../history/useReportHistory";
+import { copyTextToClipboard, triggerBlobDownload } from "../report/reportExport";
+import { useImageSlots } from "../viewer/useImageSlots";
 import {
   ApiClientError,
   downloadReportExport,
   fetchReport,
   submitAnalysis,
   submitComparison,
-} from "../services/apiClient";
+} from "../../services/apiClient";
 import type {
   AnalysisResult,
   AnalysisType,
@@ -19,8 +20,7 @@ import type {
   ReportSummary,
   StoredReport,
   WorkspaceStatus,
-} from "../types/api";
-import { copyTextToClipboard, triggerBlobDownload } from "../utils/reportExport";
+} from "../../types/api";
 
 export type { WorkspaceStatus };
 

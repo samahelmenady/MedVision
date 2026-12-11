@@ -1,4 +1,4 @@
-import type { AnalysisType } from "../types/api";
+import type { AnalysisType } from "../../types/api";
 
 export interface AnalysisModeOption {
   value: AnalysisType;
@@ -63,7 +63,5 @@ export const ANALYSIS_MODE_OPTIONS: AnalysisModeOption[] = [
 ];
 
 export function getModeOption(mode: AnalysisType): AnalysisModeOption {
-  return (
-    ANALYSIS_MODE_OPTIONS.find((item) => item.value === mode) ?? ANALYSIS_MODE_OPTIONS[0]
-  );
+  return ANALYSIS_MODE_OPTIONS.find((item) => item.value === mode) ?? ANALYSIS_MODE_OPTIONS[0];
 }

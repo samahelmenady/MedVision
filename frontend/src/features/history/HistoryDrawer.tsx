@@ -1,6 +1,6 @@
 import { FileCode2, FileText, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
 
-import type { ReportSummary } from "../types/api";
+import type { ReportSummary } from "../../types/api";
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -95,8 +95,10 @@ export function HistoryDrawer({
                   <span className="min-w-0">
                     <span className="block text-sm font-medium truncate">{item.filename}</span>
                     <span className="block text-[11px] text-mute mt-0.5 capitalize">
-                      {item.is_comparison ? "Two-image comparison" : item.analysis_type.replace("_", " ")} ·{" "}
-                      {item.image_format}
+                      {item.is_comparison
+                        ? "Two-image comparison"
+                        : item.analysis_type.replace("_", " ")}{" "}
+                      · {item.image_format}
                       {item.modality ? ` (${item.modality})` : ""}
                     </span>
                     <span className="block text-[11px] text-mute mt-0.5">

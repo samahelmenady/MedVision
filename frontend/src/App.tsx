@@ -1,13 +1,13 @@
 import { useState } from "react";
 
-import { AnalysisControls } from "./components/AnalysisControls";
 import { Header } from "./components/Header";
-import { HistoryDrawer } from "./components/HistoryDrawer";
-import { ImageViewer } from "./components/ImageViewer";
-import { ReportPanel } from "./components/ReportPanel";
 import { SettingsModal } from "./components/SettingsModal";
 import { Toast } from "./components/Toast";
-import { useAnalysisWorkspace } from "./hooks/useAnalysisWorkspace";
+import { AnalysisControls } from "./features/analysis/AnalysisControls";
+import { useAnalysisWorkspace } from "./features/analysis/useAnalysisWorkspace";
+import { HistoryDrawer } from "./features/history/HistoryDrawer";
+import { ReportPanel } from "./features/report/ReportPanel";
+import { ImageViewer } from "./features/viewer/ImageViewer";
 import { useHealth } from "./hooks/useHealth";
 
 export function App() {

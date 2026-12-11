@@ -10,7 +10,9 @@ export function isDicomExtension(ext: string): boolean {
   return ext === ".dcm" || ext === ".dicom";
 }
 
-export function validateMedicalUpload(file: File): { valid: true; ext: string; isDicom: boolean } | { valid: false; error: string } {
+export function validateMedicalUpload(
+  file: File
+): { valid: true; ext: string; isDicom: boolean } | { valid: false; error: string } {
   const ext = getFileExtension(file.name);
   if (!SUPPORTED_EXTENSIONS.includes(ext as (typeof SUPPORTED_EXTENSIONS)[number])) {
     return {

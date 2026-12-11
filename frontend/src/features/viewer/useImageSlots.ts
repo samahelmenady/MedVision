@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { LoadedImageFile } from "../types/api";
-import { validateMedicalUpload } from "../utils/fileValidation";
-import { dataUrlToFile, type SyntheticSampleSpec } from "../utils/syntheticSamples";
+import type { LoadedImageFile } from "../../types/api";
+import { validateMedicalUpload } from "./fileValidation";
+import { dataUrlToFile, type SyntheticSampleSpec } from "./syntheticSamples";
 
 interface UseImageSlotsOptions {
   onBeforeSlotChange?: () => void;

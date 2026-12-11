@@ -1,14 +1,14 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAnalysisWorkspace } from "./useAnalysisWorkspace";
 import type {
   AnalysisResult,
   ChatHistoryResponse,
   ChatMessageResponse,
   ReportDetailResponse,
   ReportListResponse,
-} from "../types/api";
+} from "../../types/api";
+import { useAnalysisWorkspace } from "./useAnalysisWorkspace";
 
 const REPORT_A_ID = "11111111-1111-4111-8111-111111111111";
 const REPORT_B_ID = "22222222-2222-4222-8222-222222222222";
@@ -328,13 +328,19 @@ describe("Slice 4 workspace hooks", () => {
         }
         if (url.endsWith(`/api/v1/reports/${REPORT_A_ID}`)) {
           return new Response(
-            JSON.stringify({ report: reportA, available_exports: ["md", "pdf"] } satisfies ReportDetailResponse),
+            JSON.stringify({
+              report: reportA,
+              available_exports: ["md", "pdf"],
+            } satisfies ReportDetailResponse),
             { status: 200 }
           );
         }
         if (url.endsWith(`/api/v1/reports/${REPORT_B_ID}`)) {
           return new Response(
-            JSON.stringify({ report: reportB, available_exports: ["md", "pdf"] } satisfies ReportDetailResponse),
+            JSON.stringify({
+              report: reportB,
+              available_exports: ["md", "pdf"],
+            } satisfies ReportDetailResponse),
             { status: 200 }
           );
         }
@@ -364,14 +370,12 @@ describe("Slice 4 workspace hooks", () => {
     expect(revokeSpy).toHaveBeenCalledWith("blob:export-url");
     expect(writeTextMock).toHaveBeenCalledWith(reportA.markdown);
 
-    // Switching to Report B must isolate and reset chat to Report B's empty history
     await act(async () => {
       await result.current.loadReportFromHistory(listBody.items[1]);
     });
     expect(result.current.report?.report_id).toBe(REPORT_B_ID);
     expect(result.current.chatMessages).toEqual([]);
 
-    // Deleting active Report B clears report and returns workspace to idle
     await act(async () => {
       await result.current.deleteSavedReport(REPORT_B_ID);
     });

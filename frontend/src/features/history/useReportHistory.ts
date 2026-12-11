@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { deleteReport as apiDeleteReport, fetchReports } from "../services/apiClient";
-import type { ReportSummary } from "../types/api";
+import { deleteReport as apiDeleteReport, fetchReports } from "../../services/apiClient";
+import type { ReportSummary } from "../../types/api";
 
 export function useReportHistory() {
   const [history, setHistory] = useState<ReportSummary[]>([]);

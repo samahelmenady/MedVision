@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 
-import { ApiClientError, fetchReportChat, sendReportChat } from "../services/apiClient";
-import type { ChatTurn } from "../types/api";
+import { ApiClientError, fetchReportChat, sendReportChat } from "../../services/apiClient";
+import type { ChatTurn } from "../../types/api";
 
 export function useReportChat() {
   const [chatMessages, setChatMessages] = useState<ChatTurn[]>([]);

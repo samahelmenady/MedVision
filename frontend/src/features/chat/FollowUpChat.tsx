@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Send, ShieldAlert } from "lucide-react";
 
-import type { BackendType, ChatTurn } from "../types/api";
+import type { BackendType, ChatTurn } from "../../types/api";
 
 interface FollowUpChatProps {
   reportId: string;
