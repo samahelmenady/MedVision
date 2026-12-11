@@ -1,7 +1,28 @@
-# AETHRA Test Suite (Phase 2+ Placeholder)
+# AETHRA Automated Test Suite
 
-Automated tests are **not yet implemented** in Phase 1.
+Pytest unit and API integration suite verifying the AETHRA FastAPI backend (`src/aethra/`) using deterministic synthetic fixtures only (zero real patient images or PHI).
 
-Planned starting in **Phase 2**:
-- `tests/unit/`: DICOM decoding (`MONOCHROME1`, RGB DICOM, multi-frame, `RescaleSlope`/`RescaleIntercept`, windowing), image preprocessing, report section parsing, Unicode/Arabic PDF export, settings parsing.
-- `tests/integration/`: FastAPI endpoint tests using a deterministic `MockInferenceBackend` and synthetic non-patient image fixtures only.
+## Directory Structure
+
+- `conftest.py`: Temporary `AethraSettings` fixture (`tmp_settings`) and synthetic image generators (`PNG`, `JPEG`, `MONOCHROME1`/`MONOCHROME2`/RGB/multi-frame/compressed `DICOM`).
+- `unit/`:
+  - `test_image_service.py`: JPEG/PNG validation, resize, `MONOCHROME1` inversion, RGB DICOM, multi-frame handling, `RescaleSlope`/`RescaleIntercept`, windowing, and corrupted/unsupported DICOM errors.
+  - `test_report_service.py`: Markdown/bold/Roman/numbered section parsing, `StructuredSections` extraction without inventing missing headings, truncation detection, Unicode/Arabic PDF export & missing-font guard, history listing, deletion, and TTL cleanup.
+  - `test_chat_service.py`: Report-scoped follow-up chat isolation across `report_id`s, deletion cascade (`404`), log hygiene, input bounds, and backend readiness checks.
+  - `test_pipeline.py`: All 6 analysis modes via `MockBackend`, `ClinicalContext` propagation without logging sensitive text, two-image `run_comparison()`, error handling, and Phase 3 placeholder safety.
+- `integration/`:
+  - `test_api.py`: End-to-end FastAPI `TestClient` tests for `/api/v1/health`, `/openapi.json`, `/api/v1/analyses`, `/api/v1/comparisons`, `/api/v1/reports` (list/get/delete/export MD & Arabic PDF), `/api/v1/reports/{report_id}/chat`, error status mapping, and CORS checks.
+
+## Running Tests & Linting
+
+Run from the repository root using the Python 3.11 virtual environment (`.venv311`):
+
+```powershell
+.venv311\Scripts\pytest.exe -v
+.venv311\Scripts\ruff.exe check src tests
+```
+
+## Model & Safety Notice
+
+- All backend tests run against `MockBackend`, which emits **deterministic, non-diagnostic placeholder text** for verification purposes only.
+- Real `google/medgemma-4b-it` weights are **not connected** to the FastAPI backend yet, and `llama.cpp` integration (Phase 3) is currently deferred.
