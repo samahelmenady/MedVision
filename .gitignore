@@ -57,7 +57,19 @@ Thumbs.db
 docker-compose.override.yml
 
 # ===========================
-# Misc
+# Misc & Tooling Caches
 # ===========================
 *.bak
 *.tmp
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ===========================
+# Frontend (Phase 4+)
+# ===========================
+node_modules/
+frontend/dist/
+frontend/.vite/
+
