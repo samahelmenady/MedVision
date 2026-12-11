@@ -74,3 +74,10 @@ node_modules/
 frontend/dist/
 frontend/.vite/
 
+# ===========================
+# Local Archive & Private Docs (Slice 6+)
+# ===========================
+/archive/
+/reference/
+
+
