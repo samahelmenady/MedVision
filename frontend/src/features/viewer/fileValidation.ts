@@ -1,5 +1,5 @@
 export const SUPPORTED_EXTENSIONS = [".jpg", ".jpeg", ".png", ".dcm", ".dicom"] as const;
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // Matches AethraSettings.max_image_size_mb = 50
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // Matches MedVisionSettings.max_image_size_mb = 50
 
 export function getFileExtension(filename: string): string {
   const idx = filename.lastIndexOf(".");

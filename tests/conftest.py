@@ -17,13 +17,13 @@ from pydicom.uid import (
     generate_uid,
 )
 
-from aethra.core.config import AethraSettings
+from medvision.core.config import MedVisionSettings
 
 
 @pytest.fixture()
-def tmp_settings(tmp_path: Path) -> AethraSettings:
+def tmp_settings(tmp_path: Path) -> MedVisionSettings:
     """Isolated settings writing reports to pytest tmp_path."""
-    return AethraSettings(
+    return MedVisionSettings(
         _env_file=None,
         inference_backend="mock",
         report_dir=tmp_path / "reports",

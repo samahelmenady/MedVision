@@ -1,218 +1,96 @@
-# 🩺 MedRAX – AI-Powered Medical Imaging Analysis & Reporting
+# MedVision — Multimodal Medical Image Analysis Platform
 
-MedRAX is an AI-powered medical imaging analysis platform that assists healthcare professionals by analyzing medical images and generating structured clinical reports using state-of-the-art Large Language Models (LLMs) and computer vision models.
+**MedVision** is a modular medical image analysis workspace built with **FastAPI (Python 3.11)** and **React + TypeScript + Vite + Tailwind CSS**.
 
-The project combines medical image understanding, multimodal AI, Retrieval-Augmented Generation (RAG), and modern web technologies to provide an intelligent assistant for radiology workflows.
-
-> **Disclaimer:** MedRAX is intended for educational, research, and decision-support purposes only. It is **not** a replacement for professional medical diagnosis.
+> **Medical & Safety Disclaimer:** MedVision is strictly for **educational and research purposes only**. It is **not clinically validated** and must **never** be used for clinical diagnosis, treatment decisions, or with identifiable patient data (PHI).
 
 ---
 
-# ✨ Features
+## Current Project & Model Status
 
-* 📤 Upload medical images
-* 🤖 AI-powered image analysis
-* 📝 Automatic medical report generation
-* 💬 Intelligent medical chatbot
-* 🔍 Retrieval-Augmented Generation (RAG)
-* 📚 Medical knowledge retrieval
-* 🧠 Large Language Model integration
-* 🌐 Modern responsive web interface
-* ⚡ FastAPI backend
-* ☁️ Cloud-ready deployment
+- **Active Backend Mode (`MockBackend`):** The FastAPI service currently runs on `MockBackend`, producing **deterministic, non-diagnostic placeholder outputs** and technical image metadata comparisons for development and testing.
+- **MedGemma & `llama.cpp` Status:** Real `google/medgemma-4b-it` inference is **not yet connected** to the `medvision` FastAPI backend, and `llama.cpp` runtime integration (Phase 3) is currently deferred due to local hardware constraints.
+- **Project Lineage:** Originally evolved from an earlier Gradio prototype (*MedRAX*, archived locally outside version control under `archive/medrax-v1/` and excluded from Git) and previously scaffolded under the working codename *AETHRA* before unifying under **MedVision**.
 
 ---
 
-# 🏗️ Project Architecture
+## Architecture Overview
 
 ```text
-                Medical Image
-                      │
-                      ▼
-             Image Processing Layer
-                      │
-                      ▼
-         Vision / Multimodal AI Model
-                      │
-                      ▼
-            Clinical Findings Extraction
-                      │
-                      ▼
-              RAG Knowledge Retrieval
-                      │
-                      ▼
-            Large Language Model (LLM)
-                      │
-                      ▼
-      Structured Radiology Report + Chat
-```
-
----
-
-# 📂 Project Structure
-
-```text
-MedRAX/
-│
-├── backend/
-│   ├── api/
+MedVision/
+├── src/medvision/               # FastAPI Backend & Domain Services (Python 3.11)
+│   ├── main.py                  # Uvicorn ASGI entrypoint (medvision.api.app:create_app)
+│   ├── core/                    # MedVisionSettings (MEDVISION_* + legacy env aliases), logging, exceptions
+│   ├── schemas/                 # Pydantic v2 contracts (analysis, report, chat, common)
+│   ├── backends/                # InferenceBackend abstraction + MockBackend + Phase 3 placeholders
 │   ├── services/
-│   ├── models/
-│   ├── rag/
-│   ├── prompts/
-│   ├── utils/
-│   └── main.py
-│
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   └── components/
-│
-├── data/
-│   ├── images/
-│   ├── reports/
-│   └── knowledge_base/
-│
-├── notebooks/
-│
-├── tests/
-│
-├── requirements.txt
-├── .env.example
-├── README.md
-└── LICENSE
+│   │   ├── imaging/             # JPEG/PNG validation + DICOM LUT/Windowing/MONOCHROME1/RGB decoding
+│   │   ├── reporting/           # Parsing, Markdown renderer, Arabic/Unicode fpdf2 exporter, local persistence
+│   │   ├── prompt_service.py    # Mode-specific non-diagnostic prompts + ClinicalContext builder
+│   │   ├── chat_service.py      # Report-scoped follow-up chat persistence
+│   │   └── pipeline.py          # Single-image analysis & two-image comparison orchestration
+│   └── api/routes/              # Modular v1 routers (/health, /analyses, /comparisons, /reports, /chat)
+├── frontend/                    # React + TypeScript + Vite + Tailwind Feature-Based UI
+│   ├── public/                  # Optimized MedVision logo & favicon
+│   └── src/
+│       ├── components/          # Shared app shell (Header, SettingsModal, Toast)
+│       ├── features/            # Feature modules: viewer/, analysis/, report/, chat/, history/
+│       ├── services/apiClient.ts
+│       └── types/api.ts
+├── tests/                       # Synthetic-fixture pytest unit & FastAPI integration suite
+├── eval/                        # Placeholder for Phase 6 model evaluation
+├── pyproject.toml               # Python package & pytest/Ruff configuration
+└── .env.example                 # Sanitized environment configuration template
 ```
 
 ---
 
-# 🚀 Technology Stack
+## Implemented FastAPI Endpoints (`/api/v1`)
 
-### Backend
-
-* Python 3.11+
-* FastAPI
-* Uvicorn
-
-### AI & Machine Learning
-
-* Hugging Face Transformers
-* Vision-Language Models (VLMs)
-* OpenAI / Gemini compatible APIs
-* LangChain
-* Sentence Transformers
-
-### Retrieval
-
-* FAISS
-* RAG Pipeline
-* Embedding Models
-
-### Frontend
-
-* React
-* TypeScript
-* Tailwind CSS
-
-### Database & Storage
-
-* SQLite / PostgreSQL
-* Local Storage
-* Cloud Storage
-
-### Deployment
-
-* Docker
-* Google Cloud Platform
-* Cloud Run
+- `GET /api/v1/health` — Service status, active inference backend readiness, retention policy, and disclaimer.
+- `POST /api/v1/analyses` — Upload `JPEG`, `PNG`, or `DICOM` with `analysis_type` (`general`, `findings`, `differential`, `report`, `comparison`, `patient_friendly`), `query`, and optional `clinical_context`.
+- `POST /api/v1/comparisons` — Side-by-side two-image upload (`current_image` + `prior_image`) with technical metadata comparison.
+- `GET /api/v1/reports` & `GET /api/v1/reports/{report_id}` — List and retrieve locally persisted reports.
+- `DELETE /api/v1/reports/{report_id}` — Permanently delete a report bundle and its associated chat history.
+- `GET /api/v1/reports/{report_id}/export?format=md|pdf` — Export Markdown or Arabic/Unicode-capable PDF without duplicate artifacts.
+- `GET` / `POST /api/v1/reports/{report_id}/chat` — Strictly report-scoped follow-up conversation.
 
 ---
 
-# ⚙️ Installation
+## Running Locally (Development)
 
-Clone the repository:
+### 1. Backend (FastAPI with `MockBackend`)
 
-```bash
-git clone https://github.com/samahelmenady/medrax.git
-cd medrax
+```powershell
+$env:PYTHONPATH = "src"
+$env:MEDVISION_INFERENCE_BACKEND = "mock"
+.venv311\Scripts\python.exe -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
-Create a virtual environment:
+Interactive OpenAPI docs: `http://127.0.0.1:8000/docs`
+
+### 2. Frontend (React + Vite)
 
 ```bash
-conda create -n medrax python=3.11
-conda activate medrax
-```
-
-Install dependencies:
-
-```bash
-pip install -r requirements.txt
-```
-
-Create your environment file:
-
-```bash
-cp .env.example .env
-```
-
-Add your API keys inside `.env`.
-
----
-
-# ▶️ Running the Project
-
-Start the backend:
-
-```bash
-uvicorn backend.main:app --reload
-```
-
-Start the frontend:
-
-```bash
+cd frontend
 npm install
 npm run dev
 ```
 
----
-
-# 🧠 AI Workflow
-
-1. User uploads a medical image.
-2. The vision model extracts visual findings.
-3. Relevant medical knowledge is retrieved through RAG.
-4. The LLM combines image findings with retrieved knowledge.
-5. A structured radiology report is generated.
-6. Users can ask follow-up questions through the AI assistant.
+Open `http://127.0.0.1:5173` (Vite proxies `/api` requests to `http://127.0.0.1:8000`).
 
 ---
 
-# 📋 Generated Report Includes
+## Automated Verification
 
-* Examination Type
-* Clinical Findings
-* Impression
-* Possible Differential Diagnoses
-* Recommendations
-* Follow-up Suggestions
+```powershell
+# Backend tests & linter
+.venv311\Scripts\pytest.exe -v
+.venv311\Scripts\ruff.exe check src tests
 
----
-
-# 🤝 Contributing
-
-Contributions are welcome!
-
-1. Fork the repository.
-2. Create a feature branch.
-3. Commit your changes.
-4. Open a Pull Request.
-
----
-
-# 👨‍💻 Author
-
-Developed as an AI-powered medical imaging assistant project using modern Generative AI, Computer Vision, and Retrieval-Augmented Generation technologies.
-
----
-
-## ⭐ If you find this project useful, consider giving it a star on GitHub!
+# Frontend typecheck, unit/integration tests & build
+cd frontend
+npm run typecheck
+npm test
+npm run build
+```

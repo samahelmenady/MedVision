@@ -73,7 +73,7 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiClientError(
-      "Unable to reach AETHRA backend API. Ensure FastAPI is running on port 8000.",
+      "Unable to reach MedVision backend API. Ensure FastAPI is running on port 8000.",
       0,
       "network_error"
     );
@@ -106,7 +106,7 @@ export async function submitAnalysis(params: {
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiClientError(
-      "Network error while uploading image to AETHRA API.",
+      "Network error while uploading image to MedVision API.",
       0,
       "network_error"
     );
@@ -139,7 +139,7 @@ export async function submitComparison(params: {
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiClientError(
-      "Network error while uploading comparison images to AETHRA API.",
+      "Network error while uploading comparison images to MedVision API.",
       0,
       "network_error"
     );
@@ -207,7 +207,7 @@ export async function downloadReportExport(
 
   const disposition = response.headers.get("content-disposition") ?? "";
   const match = /filename="?([^";]+)"?/i.exec(disposition);
-  const fallbackName = `aethra_report_${reportId.slice(0, 8)}.${format}`;
+  const fallbackName = `medvision_report_${reportId.slice(0, 8)}.${format}`;
   return {
     blob: await response.blob(),
     filename: match?.[1] ?? fallbackName,

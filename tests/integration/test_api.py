@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 from fastapi.testclient import TestClient
 
-from aethra.api.app import create_app
-from aethra.backends.mock import MockBackend
+from medvision.api.app import create_app
+from medvision.backends.mock import MockBackend
 from tests.conftest import make_jpeg_bytes, make_png_bytes, make_synthetic_dicom_bytes
 
 
@@ -18,6 +18,7 @@ def test_health_and_openapi_docs(tmp_settings) -> None:
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
+    assert body["service"] == "MedVision API"
     assert body["backend"]["type"] == "mock"
     assert body["backend"]["ready"] is True
     assert "Educational and research use only" in body["medical_disclaimer"]

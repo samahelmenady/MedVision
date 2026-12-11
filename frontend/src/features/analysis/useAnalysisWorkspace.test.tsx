@@ -318,7 +318,7 @@ describe("Slice 4 workspace hooks", () => {
         if (url.endsWith(`/api/v1/reports/${REPORT_A_ID}/export?format=pdf`)) {
           return new Response(new Blob(["%PDF-1.4"], { type: "application/pdf" }), {
             status: 200,
-            headers: { "content-disposition": 'attachment; filename="aethra_alpha.pdf"' },
+            headers: { "content-disposition": 'attachment; filename="medvision_alpha.pdf"' },
           });
         }
         if (url.endsWith(`/api/v1/reports/${REPORT_A_ID}`) && method === "DELETE") {

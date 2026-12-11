@@ -5,12 +5,12 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from aethra.core.exceptions import (
+from medvision.core.exceptions import (
     ImageProcessingError,
     PayloadTooLargeError,
     UnsupportedMediaTypeError,
 )
-from aethra.services.image_service import ImageService
+from medvision.services.image_service import ImageService
 from tests.conftest import (
     make_compressed_unsupported_dicom_bytes,
     make_jpeg_bytes,

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { AlertTriangle, Send, ShieldAlert } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Send } from "lucide-react";
 
 import type { BackendType, ChatTurn } from "../../types/api";
 
@@ -14,8 +14,8 @@ interface FollowUpChatProps {
 
 const SUGGESTED_QUESTIONS = [
   "Summarize the main limitations of this report.",
-  "Which image metadata values were processed?",
-  "What sections are included in this report?",
+  "Which anatomical areas require closer clinical correlation?",
+  "Translate these findings into plain patient-friendly terms.",
 ];
 
 export function FollowUpChat({
@@ -28,7 +28,8 @@ export function FollowUpChat({
 }: FollowUpChatProps) {
   const [draft, setDraft] = useState("");
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
     const trimmed = draft.trim();
     if (!trimmed || loading) return;
     setDraft("");
@@ -36,101 +37,94 @@ export function FollowUpChat({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
-      <div className="mb-3 rounded-xl bg-cream border border-line px-3 py-2 text-[11px] text-mute flex items-start gap-2">
-        <ShieldAlert className="w-3.5 h-3.5 text-plum shrink-0 mt-0.5" />
-        <span>
-          Scoped exclusively to report <strong className="text-ink">{reportId.slice(0, 8)}</strong>.{" "}
+    <div className="space-y-4">
+      <div className="rounded-xl border border-line bg-lav/65 px-4 py-3 text-xs text-ink">
+        <p className="font-semibold text-plum">
+          Scoped to Report {reportId.slice(0, 8)}
+        </p>
+        <p className="mt-0.5 text-mute">
           {backendUsed === "mock"
-            ? "MockBackend active — responses are deterministic non-diagnostic placeholders, not MedGemma output."
-            : "Educational follow-up assistant only."}
-        </span>
+            ? "MockBackend active — follow-up answers are static non-diagnostic demonstration placeholders."
+            : "Questions are answered using this report's stored context only."}
+        </p>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="mb-3 rounded-xl bg-peach/65 border border-plum/20 px-3 py-2 text-xs text-ink flex items-center gap-2"
-        >
-          <AlertTriangle className="w-3.5 h-3.5 text-plum shrink-0" />
-          <span>{error}</span>
+      {messages.length === 0 ? (
+        <div className="rounded-xl border border-line bg-ivory/70 p-4 text-xs text-mute">
+          <p className="font-medium text-ink">
+            Ask a follow-up question about this report:
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {SUGGESTED_QUESTIONS.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => setDraft(suggestion)}
+                className="rounded-full border border-line bg-white px-3 py-1 text-left text-xs text-ink transition-colors hover:border-mauve hover:bg-lav"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {messages.map((turn) => {
+            const isUser = turn.role === "user";
+            return (
+              <div
+                key={turn.turn_id}
+                className={`rounded-xl px-4 py-3 text-sm ${
+                  isUser
+                    ? "ml-6 bg-plum text-white"
+                    : "mr-6 border border-line bg-ivory text-ink"
+                }`}
+              >
+                <div className="mb-1 flex items-center justify-between gap-2 text-[11px] opacity-75">
+                  <span className="font-semibold">
+                    {isUser ? "You" : "MedVision Assistant"}
+                  </span>
+                  {turn.backend_used === "mock" && !isUser && (
+                    <span>Mock · Demo only</span>
+                  )}
+                </div>
+                <p className="whitespace-pre-wrap leading-relaxed">{turn.content}</p>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      <div className="aethra-scroll flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
-        {messages.length === 0 ? (
-          <div className="space-y-3 py-2">
-            <p className="text-xs text-mute">
-              Ask a follow-up question strictly about this report and processed image metadata:
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {SUGGESTED_QUESTIONS.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => setDraft(q)}
-                  className="rounded-full border border-line bg-white px-3 py-1.5 text-xs text-ink hover:bg-lilac transition-colors text-left"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((turn) => (
-            <div
-              key={turn.turn_id}
-              className={`flex ${turn.role === "user" ? "justify-end" : "justify-start"}`}
-            >
-              <div
-                className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
-                  turn.role === "user"
-                    ? "bg-plum text-white"
-                    : "bg-cream border border-line text-ink"
-                }`}
-              >
-                {turn.content}
-              </div>
-            </div>
-          ))
-        )}
+      {error && (
+        <p role="alert" className="text-xs font-medium text-statusOff">
+          {error}
+        </p>
+      )}
 
-        {loading && (
-          <div className="flex justify-start">
-            <div className="rounded-2xl bg-lilac text-plum px-3.5 py-2 text-xs animate-pulse">
-              Generating follow-up response…
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="flex gap-2 pt-3 mt-3 border-t border-line">
-        <input
-          type="text"
+      <form onSubmit={handleSubmit} className="space-y-2.5">
+        <label htmlFor="follow-up-question" className="sr-only">
+          Follow-up question
+        </label>
+        <textarea
+          id="follow-up-question"
           aria-label="Follow-up question"
-          maxLength={2000}
-          disabled={loading}
+          rows={2}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void handleSubmit();
-            }
-          }}
-          placeholder="Ask a follow-up question about this report..."
-          className="h-10 flex-1 rounded-xl bg-white border border-line px-3 text-sm placeholder:text-mute/70 focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/15 disabled:opacity-50"
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="Ask a follow-up question scoped to this report..."
+          className="w-full resize-y rounded-lg border border-line bg-ivory px-3 py-2 text-sm text-ink placeholder:text-mute/80"
         />
-        <button
-          type="button"
-          aria-label="Send follow-up question"
-          disabled={loading || !draft.trim()}
-          onClick={() => void handleSubmit()}
-          className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-plum text-white hover:bg-plum2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <Send className="w-4 h-4" />
-        </button>
-      </div>
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={loading || !draft.trim()}
+            className="medvision-btn"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>{loading ? "Sending..." : "Send follow-up question"}</span>
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

@@ -1,5 +1,3 @@
-import { History, RefreshCw, Settings } from "lucide-react";
-
 import type { HealthResponse } from "../types/api";
 
 interface HeaderProps {
@@ -7,9 +5,9 @@ interface HeaderProps {
   healthLoading: boolean;
   healthError: string | null;
   historyCount: number;
-  onRefreshHealth: () => void;
   onOpenHistory: () => void;
   onOpenSettings: () => void;
+  onGoHome?: () => void;
 }
 
 export function Header({
@@ -17,110 +15,101 @@ export function Header({
   healthLoading,
   healthError,
   historyCount,
-  onRefreshHealth,
   onOpenHistory,
   onOpenSettings,
+  onGoHome,
 }: HeaderProps) {
-  const renderBackendBadge = () => {
-    if (healthLoading) {
-      return (
-        <span className="hidden sm:inline-flex items-center gap-2 text-sm text-mute mr-3">
-          <span className="w-2 h-2 rounded-full bg-soft animate-pulse" />
-          Checking backend…
-        </span>
-      );
-    }
+  const isReachable = health !== null && !healthError;
+  const backendType = health?.backend.type;
+  const isMock = backendType === "mock";
 
-    if (healthError || !health) {
-      return (
-        <button
-          type="button"
-          onClick={onRefreshHealth}
-          title={healthError ?? "Backend unreachable — click to retry"}
-          className="hidden sm:inline-flex items-center gap-2 text-sm text-plum bg-peach/60 hover:bg-peach px-3 py-1 rounded-full mr-3 transition-colors"
-        >
-          <span className="w-2 h-2 rounded-full bg-amber-600" />
-          <span>API offline</span>
-          <RefreshCw className="w-3.5 h-3.5" />
-        </button>
-      );
-    }
+  let dotClass = "bg-mauve";
+  let statusLabel = "Checking backend";
 
-    const isMock = health.backend.type === "mock";
-    const isReady = health.backend.ready;
-
-    return (
-      <span
-        className="hidden sm:inline-flex items-center gap-2 text-sm text-mute mr-3"
-        title={health.backend.detail ?? undefined}
-      >
-        <span
-          className={`w-2 h-2 rounded-full ${
-            !isReady ? "bg-amber-500" : isMock ? "bg-emerald-600" : "bg-emerald-600"
-          }`}
-        />
-        <span>
-          {isMock
-            ? "Mock backend · Demo only"
-            : isReady
-              ? `Model ready · ${health.backend.type}`
-              : `${health.backend.type} · Not ready`}
-        </span>
-      </span>
-    );
-  };
+  if (healthLoading && !health) {
+    dotClass = "bg-mauve";
+    statusLabel = "Checking backend";
+  } else if (!isReachable) {
+    dotClass = "bg-statusOff";
+    statusLabel = "Backend unreachable";
+  } else if (!health.backend.ready) {
+    dotClass = "bg-statusOff";
+    statusLabel = `Backend unavailable (${backendType})`;
+  } else if (isMock) {
+    dotClass = "bg-statusOn";
+    statusLabel = "Mock backend · Demo only";
+  } else {
+    dotClass = "bg-statusOn";
+    statusLabel = `Backend connected (${backendType})`;
+  }
 
   return (
-    <header className="shrink-0 h-16 px-5 lg:px-8 flex items-center justify-between bg-white/80 backdrop-blur-sm border-b border-line">
-      <div className="flex items-center gap-3 min-w-0">
-        <div
-          className="w-10 h-10 rounded-xl bg-plum text-cream flex items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(37,30,36,.12)]"
-          aria-hidden="true"
+    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-white px-6 py-3 shrink-0">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+        <a
+          className="flex items-center gap-2.5 font-serif text-[25px] font-normal text-plum"
+          href="#top"
+          onClick={(event) => {
+            if (onGoHome) {
+              event.preventDefault();
+              onGoHome();
+            }
+          }}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <path
-              d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-            />
-            <circle cx="12" cy="12" r="3.5" stroke="#F5D8C9" strokeWidth="1.8" />
-            <path d="M7 12h2M15 12h2" stroke="#F5D8C9" strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-        </div>
-        <div className="min-w-0">
-          <h1 className="font-serif text-[21px] font-medium tracking-tight truncate leading-none">
-            AETHRA
-          </h1>
-          <p className="text-[11px] text-mute truncate mt-0.5">
-            Medical Image Analysis Workspace
-          </p>
-        </div>
+          <img
+            src="/medvision-logo.png"
+            alt=""
+            className="h-[42px] w-auto mix-blend-multiply"
+          />
+          <span>MedVision</span>
+        </a>
+        <small className="text-xs font-medium text-mute">
+          Medical Image Analysis Workspace
+        </small>
       </div>
 
-      <nav className="flex items-center gap-1" aria-label="Workspace navigation">
-        {renderBackendBadge()}
+      <nav className="flex flex-wrap items-center gap-4 sm:gap-6" aria-label="Workspace controls">
+        <span
+          className="flex items-center gap-2 text-[13px] text-mute"
+          aria-live="polite"
+          title={
+            health
+              ? `Backend: ${health.backend.type} (${health.backend.model_id})${health.backend.detail ? ` — ${health.backend.detail}` : ""}`
+              : healthError ?? "Checking backend health"
+          }
+        >
+          <i className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
+          <span>{statusLabel}</span>
+        </span>
+
         <button
           type="button"
           onClick={onOpenHistory}
-          className="inline-flex items-center gap-2 h-9 rounded-xl px-3 text-sm text-ink hover:bg-lilac transition-colors"
+          className="text-sm font-medium text-ink transition-colors hover:text-plum hover:underline hover:underline-offset-[6px]"
         >
-          <History className="w-4 h-4" />
-          <span>History</span>
-          {historyCount > 0 && (
-            <span className="rounded-full bg-lilac text-plum text-xs font-medium px-1.5 py-0.5 leading-none">
-              {historyCount}
-            </span>
-          )}
+          History{historyCount > 0 ? ` (${historyCount})` : ""}
         </button>
+
         <button
           type="button"
           onClick={onOpenSettings}
-          className="inline-flex items-center gap-2 h-9 rounded-xl px-3 text-sm text-ink hover:bg-lilac transition-colors"
+          className="text-sm font-medium text-ink transition-colors hover:text-plum hover:underline hover:underline-offset-[6px]"
         >
-          <Settings className="w-4 h-4" />
-          <span>Settings</span>
+          Settings
         </button>
+
+        <a
+          href="#top"
+          onClick={(event) => {
+            if (onGoHome) {
+              event.preventDefault();
+              onGoHome();
+            }
+          }}
+          className="medvision-btn-ghost px-4 py-2 text-[13px]"
+        >
+          Home
+        </a>
       </nav>
     </header>
   );

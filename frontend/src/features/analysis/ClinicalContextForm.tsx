@@ -1,109 +1,166 @@
-import { useState } from "react";
-import { ChevronDown } from "lucide-react";
-
+import { ChevronDown, ChevronRight } from "lucide-react";
 import type { ClinicalContext, ClinicalSex } from "../../types/api";
 
 interface ClinicalContextFormProps {
-  clinicalContext: ClinicalContext;
+  value: ClinicalContext;
+  expanded: boolean;
+  onToggleExpand: () => void;
   onChange: (next: ClinicalContext) => void;
 }
 
-export function ClinicalContextForm({ clinicalContext, onChange }: ClinicalContextFormProps) {
-  const [open, setOpen] = useState(false);
-
-  const hasContextValues = Boolean(
-    (clinicalContext.age !== null && clinicalContext.age !== undefined) ||
-      clinicalContext.sex ||
-      clinicalContext.symptoms?.trim() ||
-      clinicalContext.clinical_history?.trim() ||
-      clinicalContext.examination_notes?.trim()
-  );
-
-  const inputClass =
-    "h-9 w-full rounded-xl bg-white border border-line px-3 text-xs text-ink placeholder:text-mute/70 focus:border-plum focus:outline-none focus:ring-2 focus:ring-plum/15";
+export function ClinicalContextForm({
+  value,
+  expanded,
+  onToggleExpand,
+  onChange,
+}: ClinicalContextFormProps) {
+  const filledCount = [
+    value.age != null ? String(value.age) : "",
+    value.sex ?? "",
+    value.symptoms ?? "",
+    value.clinical_history ?? "",
+    value.examination_notes ?? "",
+  ].filter((item) => item.trim().length > 0).length;
 
   return (
-    <div className="mt-3">
+    <div className="rounded-lg border border-line bg-ivory/75">
       <button
         type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
-        className="w-full flex items-center justify-between rounded-xl border border-line bg-cream/70 hover:bg-lilac/50 px-3 py-2 text-xs font-medium text-ink transition-colors"
+        onClick={onToggleExpand}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between px-3 py-2 text-left text-[13px] font-semibold text-ink transition-colors hover:text-plum"
       >
-        <span className="flex items-center gap-2">
-          <span>Clinical context (optional)</span>
-          {hasContextValues && (
-            <span className="rounded-full bg-lilac text-plum px-2 py-0.5 text-[10px] font-semibold">
-              Active
-            </span>
+        <span className="flex items-center gap-1.5">
+          {expanded ? (
+            <ChevronDown className="h-3.5 w-3.5 text-plum" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 text-mute" />
           )}
+          <span>Clinical context (optional)</span>
         </span>
-        <ChevronDown
-          className={`w-4 h-4 text-mute transition-transform ${open ? "rotate-180" : ""}`}
-        />
+        <span className="text-xs font-medium text-mute">
+          {filledCount > 0 ? `${filledCount} provided` : "Age, sex, symptoms"}
+        </span>
       </button>
 
-      {open && (
-        <div className="mt-2 rounded-xl border border-line bg-cream/50 p-3 space-y-2">
-          <div className="grid grid-cols-2 sm:grid-cols-[84px_124px_1fr] gap-2">
+      {expanded && (
+        <div className="grid grid-cols-1 gap-2.5 border-t border-line bg-white/80 p-3 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="ctx-age"
+              className="mb-1 block text-xs font-medium text-mute"
+            >
+              Age
+            </label>
             <input
-              aria-label="Age"
+              id="ctx-age"
               type="number"
               min={0}
-              max={120}
-              placeholder="Age"
-              className={inputClass}
-              value={clinicalContext.age ?? ""}
-              onChange={(e) => {
-                const val = e.target.value;
+              max={130}
+              placeholder="e.g. 45"
+              value={value.age ?? ""}
+              onChange={(event) => {
+                const raw = event.target.value.trim();
                 onChange({
-                  ...clinicalContext,
-                  age: val === "" ? null : Number(val),
+                  ...value,
+                  age: raw === "" ? null : Number(raw),
                 });
               }}
+              className="w-full rounded-lg border border-line bg-ivory px-2.5 py-1.5 text-sm text-ink"
             />
+          </div>
+
+          <div>
+            <label
+              htmlFor="ctx-sex"
+              className="mb-1 block text-xs font-medium text-mute"
+            >
+              Sex
+            </label>
             <select
-              aria-label="Sex"
-              className={inputClass}
-              value={clinicalContext.sex ?? ""}
-              onChange={(e) =>
+              id="ctx-sex"
+              value={value.sex ?? ""}
+              onChange={(event) =>
                 onChange({
-                  ...clinicalContext,
-                  sex: (e.target.value || null) as ClinicalSex | null,
+                  ...value,
+                  sex: (event.target.value || null) as ClinicalSex | null,
                 })
               }
+              className="w-full rounded-lg border border-line bg-ivory px-2.5 py-1.5 text-sm text-ink"
             >
-              <option value="">Sex</option>
+              <option value="">Unspecified</option>
               <option value="female">Female</option>
               <option value="male">Male</option>
               <option value="other">Other</option>
-              <option value="unspecified">Unspecified</option>
             </select>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="ctx-symptoms"
+              className="mb-1 block text-xs font-medium text-mute"
+            >
+              Symptoms
+            </label>
             <input
-              aria-label="Symptoms"
-              placeholder="Symptoms (non-identifying)"
+              id="ctx-symptoms"
+              type="text"
               maxLength={500}
-              className={`${inputClass} col-span-2 sm:col-span-1`}
-              value={clinicalContext.symptoms ?? ""}
-              onChange={(e) => onChange({ ...clinicalContext, symptoms: e.target.value })}
+              placeholder="Presenting symptoms or reason for exam"
+              value={value.symptoms ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  symptoms: event.target.value || null,
+                })
+              }
+              className="w-full rounded-lg border border-line bg-ivory px-2.5 py-1.5 text-sm text-ink"
             />
           </div>
-          <div className="grid sm:grid-cols-2 gap-2">
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="ctx-history"
+              className="mb-1 block text-xs font-medium text-mute"
+            >
+              Relevant clinical history
+            </label>
             <input
-              aria-label="Relevant clinical history"
-              placeholder="Relevant clinical history"
-              maxLength={1000}
-              className={inputClass}
-              value={clinicalContext.clinical_history ?? ""}
-              onChange={(e) => onChange({ ...clinicalContext, clinical_history: e.target.value })}
+              id="ctx-history"
+              type="text"
+              maxLength={800}
+              placeholder="Prior imaging, surgeries, comorbidities"
+              value={value.clinical_history ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  clinical_history: event.target.value || null,
+                })
+              }
+              className="w-full rounded-lg border border-line bg-ivory px-2.5 py-1.5 text-sm text-ink"
             />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label
+              htmlFor="ctx-notes"
+              className="mb-1 block text-xs font-medium text-mute"
+            >
+              Examination notes
+            </label>
             <input
-              aria-label="Examination notes"
-              placeholder="Examination notes (e.g., PA view)"
+              id="ctx-notes"
+              type="text"
               maxLength={500}
-              className={inputClass}
-              value={clinicalContext.examination_notes ?? ""}
-              onChange={(e) => onChange({ ...clinicalContext, examination_notes: e.target.value })}
+              placeholder="Technique or acquisition notes"
+              value={value.examination_notes ?? ""}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  examination_notes: event.target.value || null,
+                })
+              }
+              className="w-full rounded-lg border border-line bg-ivory px-2.5 py-1.5 text-sm text-ink"
             />
           </div>
         </div>

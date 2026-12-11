@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, Copy, Download, FileText } from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, Download, FileDown, X } from "lucide-react";
 
 import type {
   AnalysisResult,
@@ -13,6 +13,7 @@ import { ReportSections } from "./ReportSections";
 
 interface ReportPanelProps {
   status: WorkspaceStatus;
+  statusText?: string;
   errorMessage: string | null;
   report: AnalysisResult | StoredReport | null;
   exportingFormat: ExportFormat | null;
@@ -25,8 +26,11 @@ interface ReportPanelProps {
   onSendChatMessage: (message: string) => Promise<void>;
 }
 
+type ReportTab = "report" | "chat" | "markdown";
+
 export function ReportPanel({
   status,
+  statusText,
   errorMessage,
   report,
   exportingFormat,
@@ -38,175 +42,246 @@ export function ReportPanel({
   onExport,
   onSendChatMessage,
 }: ReportPanelProps) {
-  const [viewMode, setViewMode] = useState<"structured" | "chat" | "markdown">("structured");
+  const [activeTab, setActiveTab] = useState<ReportTab>("report");
+  const [copied, setCopied] = useState(false);
 
-  // Reset back to structured view when switching reports
-  useEffect(() => {
-    setViewMode("structured");
-  }, [report?.report_id]);
+  const handleCopy = () => {
+    onCopyMarkdown();
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
 
   if (status === "running") {
     return (
-      <section
-        aria-label="Analysis results"
-        aria-busy="true"
-        className="bg-white border border-line rounded-[20px] shadow-[0_1px_2px_rgba(37,30,36,.04)] p-5 flex-1 min-h-[400px] lg:min-h-0 flex flex-col"
+      <div
+        id="report"
+        aria-live="polite"
+        className="medvision-scroll flex-1 overflow-y-auto p-6 min-h-[220px]"
       >
-        <div className="flex-1 space-y-6">
-          <div className="h-6 w-2/5 rounded-lg bg-lilac animate-pulse" />
-          {[0, 1, 2].map((idx) => (
-            <div key={idx} className="space-y-2.5">
-              <div className="h-4 w-1/4 rounded bg-lilac animate-pulse" />
-              <div className="h-3.5 w-full rounded bg-cream animate-pulse" />
-              <div className="h-3.5 w-5/6 rounded bg-cream animate-pulse" />
-            </div>
-          ))}
+        <div className="max-w-[42ch] text-mute">
+          <strong className="mb-1.5 block font-serif text-[28px] font-light leading-[1.15] text-ink">
+            Analyzing the image
+          </strong>
+          <span>{statusText || "Processing image and generating report."}</span>
+          <div className="medvision-scan mt-[18px]" />
         </div>
-      </section>
+      </div>
     );
   }
 
+  if (errorMessage && !report) {
+    return (
+      <div
+        id="report"
+        aria-live="polite"
+        className="medvision-scroll flex-1 overflow-y-auto p-6 min-h-[220px]"
+      >
+        <div
+          role="alert"
+          className="rounded-xl border border-statusOff/30 bg-[#FAF2F2] p-4 text-sm text-ink"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <strong className="block font-serif text-[24px] font-light text-ink">
+                Analysis did not finish
+              </strong>
+              <p className="mt-1 text-mute">{errorMessage}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onDismissError}
+              aria-label="Dismiss error"
+              className="rounded-full p-1 text-mute hover:bg-white hover:text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!report) {
+    return (
+      <div
+        id="report"
+        aria-live="polite"
+        className="medvision-scroll flex-1 overflow-y-auto p-6 min-h-[220px]"
+      >
+        <div className="max-w-[42ch] text-mute">
+          <strong className="mb-1.5 block font-serif text-[28px] font-light leading-[1.15] text-ink">
+            Your report appears here
+          </strong>
+          <span>Add an image, choose a mode, then select Analyze image.</span>
+        </div>
+      </div>
+    );
+  }
+
+  const isComparison = Boolean(report.comparison_metadata) || report.analysis_type === "comparison";
+
   return (
-    <section
-      aria-label="Analysis results"
-      className="bg-white border border-line rounded-[20px] shadow-[0_1px_2px_rgba(37,30,36,.04)] p-5 flex-1 min-h-[400px] lg:min-h-0 flex flex-col"
+    <div
+      id="report"
+      aria-live="polite"
+      className="medvision-scroll flex-1 overflow-y-auto p-6 min-h-[220px] space-y-4"
     >
       {errorMessage && (
         <div
           role="alert"
-          className="mb-4 rounded-2xl bg-peach/65 border border-plum/20 p-3.5 text-sm text-ink flex items-start justify-between gap-3"
+          className="flex items-start justify-between gap-3 rounded-xl border border-statusOff/30 bg-[#FAF2F2] px-4 py-3 text-xs text-ink"
         >
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-plum shrink-0 mt-0.5" />
-            <p className="leading-relaxed">{errorMessage}</p>
-          </div>
+          <span>{errorMessage}</span>
           <button
             type="button"
             onClick={onDismissError}
-            className="text-xs font-medium text-plum hover:underline shrink-0"
+            aria-label="Dismiss error"
+            className="text-mute hover:text-ink"
           >
-            Dismiss
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {!report ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-          <span className="w-12 h-12 rounded-2xl bg-lilac text-plum flex items-center justify-center mb-4">
-            <FileText className="w-5 h-5" />
-          </span>
-          <p className="text-[15px] font-semibold">No report yet</p>
-          <p className="text-sm text-mute mt-1 max-w-xs">
-            Load a JPEG, PNG, or DICOM image and click Analyze image to generate a structured report.
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-serif text-[28px] font-light leading-none text-plum">
+              {isComparison ? "Comparison report" : "Structured report"}
+            </h2>
+            {report.backend_used === "mock" && (
+              <span className="rounded-full bg-lav px-2.5 py-0.5 text-[11px] font-semibold text-plum">
+                Mock · Non-diagnostic
+              </span>
+            )}
+            {report.truncated && (
+              <span className="rounded-full border border-statusOff/40 bg-[#FAF2F2] px-2.5 py-0.5 text-[11px] font-semibold text-statusOff">
+                Output truncated before completion
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-mute">
+            Report ID: <span className="font-mono">{report.report_id.slice(0, 8)}</span> · Model:{" "}
+            {report.model_id}
           </p>
         </div>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div
-              role="tablist"
-              aria-label="Report view format"
-              className="inline-flex gap-1 p-1 bg-lilac rounded-xl"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === "structured"}
-                onClick={() => setViewMode("structured")}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  viewMode === "structured"
-                    ? "bg-white text-plum shadow-[0_1px_2px_rgba(37,30,36,.14)]"
-                    : "text-mute hover:text-ink"
-                }`}
-              >
-                Report
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === "chat"}
-                onClick={() => setViewMode("chat")}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  viewMode === "chat"
-                    ? "bg-white text-plum shadow-[0_1px_2px_rgba(37,30,36,.14)]"
-                    : "text-mute hover:text-ink"
-                }`}
-              >
-                Follow-up chat{chatMessages.length > 0 ? ` (${chatMessages.length})` : ""}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === "markdown"}
-                onClick={() => setViewMode("markdown")}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                  viewMode === "markdown"
-                    ? "bg-white text-plum shadow-[0_1px_2px_rgba(37,30,36,.14)]"
-                    : "text-mute hover:text-ink"
-                }`}
-              >
-                Markdown
-              </button>
-            </div>
 
-            <span className="text-[11px] text-mute tabular-nums truncate">
-              ID: {report.report_id.slice(0, 8)}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="medvision-btn-ghost px-3 py-1.5 text-xs"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>{copied ? "Copied" : "Copy"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onExport("pdf")}
+            disabled={exportingFormat !== null}
+            className="medvision-btn-ghost px-3 py-1.5 text-xs"
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            <span>{exportingFormat === "pdf" ? "Exporting..." : "Export PDF"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onExport("md")}
+            disabled={exportingFormat !== null}
+            className="medvision-btn-ghost px-3 py-1.5 text-xs"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{exportingFormat === "md" ? "Exporting..." : "Export Markdown"}</span>
+          </button>
+        </div>
+      </div>
+
+      {report.clinical_context && (
+        <div className="flex flex-wrap gap-1.5">
+          {report.clinical_context.age != null && (
+            <span className="rounded-full border border-line bg-ivory px-2.5 py-0.5 text-xs text-ink">
+              Age: {report.clinical_context.age}
             </span>
-          </div>
-
-          {viewMode === "chat" ? (
-            <FollowUpChat
-              reportId={report.report_id}
-              backendUsed={report.backend_used}
-              messages={chatMessages}
-              loading={chatLoading}
-              error={chatError}
-              onSendMessage={onSendChatMessage}
-            />
-          ) : (
-            <>
-              <div className="aethra-scroll flex-1 min-h-0 overflow-y-auto pr-2">
-                {viewMode === "markdown" ? (
-                  <pre className="text-xs leading-relaxed bg-cream border border-line rounded-2xl p-4 whitespace-pre-wrap font-mono text-ink">
-                    {report.markdown}
-                  </pre>
-                ) : (
-                  <ReportSections report={report} />
-                )}
-              </div>
-
-              <div className="flex flex-wrap gap-2 pt-4 mt-4 border-t border-line">
-                <button
-                  type="button"
-                  onClick={onCopyMarkdown}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-sm font-medium bg-white border border-line text-ink hover:bg-lilac transition-colors"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy report</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={exportingFormat !== null}
-                  onClick={() => onExport("pdf")}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-sm font-medium bg-white border border-line text-ink hover:bg-lilac transition-colors disabled:opacity-40"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>{exportingFormat === "pdf" ? "Exporting PDF…" : "Export PDF"}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={exportingFormat !== null}
-                  onClick={() => onExport("md")}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-xl text-sm font-medium bg-white border border-line text-ink hover:bg-lilac transition-colors disabled:opacity-40"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{exportingFormat === "md" ? "Exporting…" : "Export Markdown"}</span>
-                </button>
-              </div>
-            </>
           )}
-        </>
+          {report.clinical_context.sex && (
+            <span className="rounded-full border border-line bg-ivory px-2.5 py-0.5 text-xs text-ink">
+              Sex: {report.clinical_context.sex}
+            </span>
+          )}
+          {report.clinical_context.symptoms && (
+            <span className="rounded-full border border-line bg-ivory px-2.5 py-0.5 text-xs text-ink">
+              Symptoms: {report.clinical_context.symptoms}
+            </span>
+          )}
+          {report.clinical_context.clinical_history && (
+            <span className="rounded-full border border-line bg-ivory px-2.5 py-0.5 text-xs text-ink">
+              History: {report.clinical_context.clinical_history}
+            </span>
+          )}
+          {report.clinical_context.examination_notes && (
+            <span className="rounded-full border border-line bg-ivory px-2.5 py-0.5 text-xs text-ink">
+              Notes: {report.clinical_context.examination_notes}
+            </span>
+          )}
+        </div>
       )}
-    </section>
+
+      <div
+        role="tablist"
+        aria-label="Report views"
+        className="flex flex-wrap gap-1.5 border-b border-line pb-3"
+      >
+        {(
+          [
+            { id: "report", label: "Report" },
+            {
+              id: "chat",
+              label:
+                chatMessages.length > 0
+                  ? `Follow-up chat (${chatMessages.length})`
+                  : "Follow-up chat",
+            },
+            { id: "markdown", label: "Markdown" },
+          ] as const
+        ).map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                isSelected
+                  ? "bg-plum text-white"
+                  : "bg-ivory text-ink hover:bg-lav"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === "report" && <ReportSections report={report} />}
+
+      {activeTab === "chat" && (
+        <FollowUpChat
+          reportId={report.report_id}
+          backendUsed={report.backend_used}
+          messages={chatMessages}
+          loading={chatLoading}
+          error={chatError}
+          onSendMessage={onSendChatMessage}
+        />
+      )}
+
+      {activeTab === "markdown" && (
+        <pre className="medvision-scroll overflow-x-auto rounded-xl border border-line bg-ivory p-4 font-mono text-xs leading-relaxed text-ink whitespace-pre-wrap">
+          {report.markdown}
+        </pre>
+      )}
+    </div>
   );
 }

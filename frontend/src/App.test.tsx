@@ -13,7 +13,7 @@ import type {
 
 const MOCK_HEALTH: HealthResponse = {
   status: "ok",
-  service: "AETHRA API",
+  service: "MedVision API",
   version: "0.5.0",
   backend: {
     type: "mock",
@@ -173,12 +173,14 @@ function emptyReportsResponse(): ReportListResponse {
   };
 }
 
-describe("AETHRA Workspace", () => {
+describe("MedVision Application", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    window.location.hash = "";
   });
 
-  it("renders AETHRA workspace, backend mock status, six modes, and comparative hint", async () => {
+  it("renders editorial Landing view and transitions smoothly between #landing and #workspace", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -195,9 +197,42 @@ describe("AETHRA Workspace", () => {
 
     render(<App />);
 
-    expect(screen.getByRole("heading", { name: "AETHRA" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /See beyond/i })).toBeInTheDocument();
+    expect(screen.getByText("Six ways to read an image")).toBeInTheDocument();
+    expect(screen.getByText("How it works")).toBeInTheDocument();
+    expect(screen.getByText("Assistance, not a diagnosis")).toBeInTheDocument();
+
+    const launchLinks = screen.getAllByRole("link", { name: "Launch Workspace" });
+    fireEvent.click(launchLinks[0]);
+
+    expect(await screen.findByText("Medical Image Analysis Workspace")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#workspace");
+
+    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /See beyond/i })).toBeInTheDocument();
+  });
+
+  it("renders MedVision workspace, mock backend status, six modes, and comparative hint", async () => {
+    window.location.hash = "#workspace";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/v1/health")) {
+          return new Response(JSON.stringify(MOCK_HEALTH), { status: 200 });
+        }
+        if (url.includes("/api/v1/reports?limit=")) {
+          return new Response(JSON.stringify(emptyReportsResponse()), { status: 200 });
+        }
+        return new Response("Not Found", { status: 404 });
+      })
+    );
+
+    render(<App />);
+
+    expect(screen.getByText("MedVision")).toBeInTheDocument();
     expect(await screen.findByText("Mock backend · Demo only")).toBeInTheDocument();
-    expect(screen.getByText("No report yet")).toBeInTheDocument();
+    expect(screen.getByText("Your report appears here")).toBeInTheDocument();
 
     const radios = screen.getAllByRole("radio");
     expect(radios).toHaveLength(6);
@@ -208,6 +243,7 @@ describe("AETHRA Workspace", () => {
   });
 
   it("handles offline health error and opens Settings modal cleanly", async () => {
+    window.location.hash = "#workspace";
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -216,14 +252,15 @@ describe("AETHRA Workspace", () => {
     );
 
     render(<App />);
-    expect(await screen.findByText("API offline")).toBeInTheDocument();
+    expect(await screen.findByText("Backend unreachable")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Settings/i }));
-    expect(await screen.findByRole("dialog", { name: /System status/i })).toBeInTheDocument();
-    expect(screen.getByText("Backend Unreachable")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: /Settings/i })).toBeInTheDocument();
+    expect(screen.getByText(/Unable to reach MedVision backend API/i)).toBeInTheDocument();
   });
 
-  it("supports JPEG viewer zoom/contrast controls and image removal", async () => {
+  it("supports JPEG viewer zoom, brightness, contrast, invert, reset, and removal", async () => {
+    window.location.hash = "#workspace";
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
@@ -262,20 +299,27 @@ describe("AETHRA Workspace", () => {
       fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
       expect(screen.getByText("120%")).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Brightness" }));
       expect(screen.getByRole("slider", { name: "Brightness" })).toBeInTheDocument();
+      expect(screen.getByRole("slider", { name: "Contrast" })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+      const invertBox = screen.getByRole("checkbox", { name: "Invert" }) as HTMLInputElement;
+      expect(invertBox.checked).toBe(false);
+      fireEvent.click(invertBox);
+      expect(invertBox.checked).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
       expect(screen.getByText("100%")).toBeInTheDocument();
+      expect(invertBox.checked).toBe(false);
 
       fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
-      expect(screen.getByText("Drop a medical image here")).toBeInTheDocument();
+      expect(screen.getByText("Place an image here")).toBeInTheDocument();
     } finally {
       vi.stubGlobal("Image", originalImage);
     }
   });
 
   it("submits clinical context, handles DICOM analysis, chat follow-up, and history deletion", async () => {
+    window.location.hash = "#workspace";
     let reportExists = true;
     const chatTurns: ChatHistoryResponse["messages"] = [];
     let capturedAnalysisForm: FormData | null = null;
@@ -374,13 +418,13 @@ describe("AETHRA Workspace", () => {
       if (url.includes("format=pdf")) {
         return new Response(new Blob(["%PDF-1.4"], { type: "application/pdf" }), {
           status: 200,
-          headers: { "content-disposition": 'attachment; filename="aethra_report_12345678.pdf"' },
+          headers: { "content-disposition": 'attachment; filename="medvision_report_12345678.pdf"' },
         });
       }
       if (url.includes("format=md")) {
         return new Response(new Blob(["# Markdown"], { type: "text/markdown" }), {
           status: 200,
-          headers: { "content-disposition": 'attachment; filename="aethra_report_12345678.md"' },
+          headers: { "content-disposition": 'attachment; filename="medvision_report_12345678.md"' },
         });
       }
       return new Response("Not Found", { status: 404 });
@@ -400,7 +444,6 @@ describe("AETHRA Workspace", () => {
       await screen.findByText(/Raw DICOM pixels cannot be previewed directly in browser/i)
     ).toBeInTheDocument();
 
-    // Fill optional clinical context
     fireEvent.click(screen.getByRole("button", { name: /Clinical context \(optional\)/i }));
     fireEvent.change(screen.getByLabelText("Age"), { target: { value: "45" } });
     fireEvent.change(screen.getByLabelText("Sex"), { target: { value: "female" } });
@@ -419,7 +462,6 @@ describe("AETHRA Workspace", () => {
     expect(screen.getByText("Output truncated before completion")).toBeInTheDocument();
     expect(screen.getByText("Offline mock verification output only.")).toBeInTheDocument();
 
-    // Switch to Follow-up chat tab & send a question
     fireEvent.click(screen.getByRole("tab", { name: /Follow-up chat/i }));
     expect(screen.getByText(/MockBackend active/i)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Follow-up question"), {
@@ -431,7 +473,6 @@ describe("AETHRA Workspace", () => {
       await screen.findByText(/Mock Follow-up — Non-Diagnostic Placeholder/i)
     ).toBeInTheDocument();
 
-    // Export Markdown & PDF
     fireEvent.click(screen.getByRole("tab", { name: /^Report$/i }));
     fireEvent.click(screen.getByRole("button", { name: /Export PDF/i }));
     await waitFor(() => {
@@ -447,7 +488,6 @@ describe("AETHRA Workspace", () => {
       );
     });
 
-    // Open History drawer, verify persisted list, reload then delete report
     fireEvent.click(screen.getByRole("button", { name: /History/i }));
     const historyBtn = await screen.findByRole("button", { name: /synthetic\.dcm/i });
     fireEvent.click(historyBtn);
@@ -470,6 +510,7 @@ describe("AETHRA Workspace", () => {
   });
 
   it("uploads two images side-by-side and submits POST /api/v1/comparisons", async () => {
+    window.location.hash = "#workspace";
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/v1/health")) {
@@ -515,9 +556,7 @@ describe("AETHRA Workspace", () => {
     const compareBtn = await screen.findByRole("button", { name: /Compare images/i });
     expect(compareBtn).not.toBeDisabled();
 
-    // Verify Swap button swaps Current & Prior labels cleanly
     fireEvent.click(screen.getByRole("button", { name: /Swap/i }));
-
     fireEvent.click(compareBtn);
 
     expect(await screen.findByText("Comparison report")).toBeInTheDocument();

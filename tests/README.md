@@ -1,13 +1,15 @@
-# AETHRA Automated Test Suite
+# MedVision Automated Test Suite
 
-Pytest unit and API integration suite verifying the AETHRA FastAPI backend (`src/aethra/`) using deterministic synthetic fixtures only (zero real patient images or PHI).
+Pytest unit and API integration suite verifying the MedVision FastAPI backend (`src/medvision/`) using deterministic synthetic fixtures only (zero real patient images or PHI).
 
 ## Directory Structure
 
-- `conftest.py`: Temporary `AethraSettings` fixture (`tmp_settings`) and synthetic image generators (`PNG`, `JPEG`, `MONOCHROME1`/`MONOCHROME2`/RGB/multi-frame/compressed `DICOM`).
+- `conftest.py`: Temporary `MedVisionSettings` fixture (`tmp_settings`) and synthetic image generators (`PNG`, `JPEG`, `MONOCHROME1`/`MONOCHROME2`/RGB/multi-frame/compressed `DICOM`).
 - `unit/`:
+  - `test_config.py`: `MedVisionSettings` defaults and transitional `MEDVISION_` / unprefixed environment variable compatibility.
   - `test_image_service.py`: JPEG/PNG validation, resize, `MONOCHROME1` inversion, RGB DICOM, multi-frame handling, `RescaleSlope`/`RescaleIntercept`, windowing, and corrupted/unsupported DICOM errors.
-  - `test_report_service.py`: Markdown/bold/Roman/numbered section parsing, `StructuredSections` extraction without inventing missing headings, truncation detection, Unicode/Arabic PDF export & missing-font guard, history listing, deletion, and TTL cleanup.
+  - `test_dicom_decoder.py`: Direct unit tests for modular `dicom_decoder` helpers and compatibility exports.
+  - `test_report_service.py` & `test_reporting_modules.py`: Section parsing, `StructuredSections` extraction without inventing missing headings, Markdown rendering, truncation detection, Unicode/Arabic PDF export & missing-font guard, history listing, deletion, and TTL cleanup.
   - `test_chat_service.py`: Report-scoped follow-up chat isolation across `report_id`s, deletion cascade (`404`), log hygiene, input bounds, and backend readiness checks.
   - `test_pipeline.py`: All 6 analysis modes via `MockBackend`, `ClinicalContext` propagation without logging sensitive text, two-image `run_comparison()`, error handling, and Phase 3 placeholder safety.
 - `integration/`:

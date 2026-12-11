@@ -1,110 +1,138 @@
+import { useEffect } from "react";
 import { RefreshCw, X } from "lucide-react";
-
 import type { HealthResponse } from "../types/api";
 
 interface SettingsModalProps {
   open: boolean;
-  health: HealthResponse | null;
-  healthError: string | null;
-  onRefreshHealth: () => void;
   onClose: () => void;
+  health: HealthResponse | null;
+  healthLoading: boolean;
+  healthError: string | null;
+  retentionNotice: string | null;
+  onRefreshHealth: () => void;
 }
 
 export function SettingsModal({
   open,
-  health,
-  healthError,
-  onRefreshHealth,
   onClose,
+  health,
+  healthLoading,
+  healthError,
+  retentionNotice,
+  onRefreshHealth,
 }: SettingsModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-ink/25 p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c191b]/55 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
-      aria-label="System status and backend info"
+      aria-labelledby="settings-modal-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
     >
-      <div
-        className="bg-white border border-line rounded-[20px] p-6 w-full max-w-md shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold">System & Backend Status</h2>
+      <div className="w-full max-w-[460px] rounded-[14px] bg-white p-7 shadow-xl">
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <h3
+              id="settings-modal-title"
+              className="font-serif text-[30px] font-light leading-none text-plum"
+            >
+              Settings
+            </h3>
+            <p className="mt-1.5 text-xs text-mute">
+              Backend runtime, privacy posture, and workspace status
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="p-2 rounded-xl hover:bg-lilac transition-colors"
+            className="rounded-full p-1.5 text-mute transition-colors hover:bg-lav hover:text-plum"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-3 text-sm">
-          {healthError || !health ? (
-            <div className="rounded-2xl bg-peach/65 border border-plum/20 p-3.5 text-xs text-ink">
-              <p className="font-semibold text-plum">Backend Unreachable</p>
-              <p className="mt-1">{healthError ?? "Could not fetch /api/v1/health."}</p>
+        <div className="space-y-4">
+          <div className="rounded-lg border border-line bg-ivory p-4 text-sm space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-mute">API Status</span>
+              <span className="font-semibold text-ink">
+                {health ? `${health.service} · ${health.status}` : healthError ?? "Unavailable"}
+              </span>
             </div>
-          ) : (
-            <dl className="space-y-2.5 rounded-2xl bg-cream border border-line p-4 text-xs">
-              <div className="flex justify-between gap-2">
-                <dt className="text-mute">Service</dt>
-                <dd className="font-medium">
-                  {health.service} v{health.version}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-mute">Active Backend</dt>
-                <dd className="font-medium">{health.backend.type}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-mute">Backend Ready</dt>
-                <dd className="font-medium">{health.backend.ready ? "Yes" : "No"}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-mute">Configured Model ID</dt>
-                <dd className="font-medium truncate">{health.backend.model_id}</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-mute">Storage & Privacy</dt>
-                <dd className="font-medium">
-                  {health.local_storage_only ? "Local-only (no Auth)" : "Custom"} ·{" "}
-                  {health.report_retention_days}d retention
-                </dd>
-              </div>
-              {health.backend.detail && (
-                <div className="pt-2 border-t border-line">
-                  <dt className="text-mute mb-0.5">Status detail</dt>
-                  <dd className="text-ink leading-relaxed">{health.backend.detail}</dd>
-                </div>
-              )}
-            </dl>
-          )}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-mute">API Endpoint</span>
+              <span className="font-mono text-xs text-ink">/api/v1</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-mute">Active Backend</span>
+              <span className="font-semibold text-ink">
+                {health
+                  ? `${health.backend.type} (${health.backend.ready ? "ready" : "not ready"})`
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-mute">Model ID</span>
+              <span className="font-mono text-xs text-ink">
+                {health?.backend.model_id ?? "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-mute">Local Storage Policy</span>
+              <span className="font-semibold text-ink">
+                {health
+                  ? `${health.local_storage_only ? "Local only" : "External"} · ${health.report_retention_days}d retention`
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-mute">API Version</span>
+              <span className="font-semibold text-ink">
+                {health?.version ?? "—"}
+              </span>
+            </div>
+          </div>
 
-          <p className="text-xs text-mute leading-relaxed pt-1">
-            {health?.medical_disclaimer ??
-              "Educational and research use only. Not clinically validated or for medical diagnosis."}
-          </p>
+          <div className="rounded-lg border border-line bg-lav/65 p-4 text-xs leading-relaxed text-ink">
+            <p className="font-semibold text-plum">Non-diagnostic assistance notice</p>
+            <p className="mt-1 text-mute">
+              {health?.backend.type === "mock"
+                ? "MockBackend is active. Returned reports and follow-up chat responses are synthetic demonstration data only."
+                : health?.medical_disclaimer ??
+                  retentionNotice ??
+                  "Reports and follow-up sessions remain strictly local during development. Do not upload real patient data."}
+            </p>
+            {retentionNotice && health?.backend.type === "mock" && (
+              <p className="mt-2 text-mute">{retentionNotice}</p>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 mt-5">
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
             onClick={onRefreshHealth}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-xl text-sm font-medium bg-white border border-line text-ink hover:bg-lilac transition-colors"
+            disabled={healthLoading}
+            className="medvision-btn"
           >
-            <RefreshCw className="w-4 h-4" />
-            <span>Refresh health</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${healthLoading ? "animate-spin" : ""}`} />
+            Refresh health
           </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-10 px-5 rounded-xl text-sm font-medium bg-plum text-white hover:bg-plum2 transition-colors"
-          >
+          <button type="button" onClick={onClose} className="medvision-btn-ghost">
             Done
           </button>
         </div>

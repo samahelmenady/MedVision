@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { Header } from "./components/Header";
 import { SettingsModal } from "./components/SettingsModal";
@@ -6,33 +6,88 @@ import { Toast } from "./components/Toast";
 import { AnalysisControls } from "./features/analysis/AnalysisControls";
 import { useAnalysisWorkspace } from "./features/analysis/useAnalysisWorkspace";
 import { HistoryDrawer } from "./features/history/HistoryDrawer";
+import { LandingView } from "./features/landing/LandingView";
 import { ReportPanel } from "./features/report/ReportPanel";
 import { ImageViewer } from "./features/viewer/ImageViewer";
 import { useHealth } from "./hooks/useHealth";
+import type { AnalysisType } from "./types/api";
 
-export function App() {
-  const { health, loading: healthLoading, error: healthError, refresh: refreshHealth } = useHealth();
-  const workspace = useAnalysisWorkspace();
+export default function App() {
+  const [inWorkspace, setInWorkspace] = useState(
+    () => window.location.hash === "#workspace"
+  );
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const healthState = useHealth();
+  const workspace = useAnalysisWorkspace();
+
+  const { refresh: refreshHealth } = healthState;
+  const { selectAnalysisType } = workspace;
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const ws = window.location.hash === "#workspace";
+      setInWorkspace(ws);
+      if (ws) {
+        window.scrollTo(0, 0);
+        void refreshHealth();
+      }
+    };
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, [refreshHealth]);
+
+  const launchWorkspace = useCallback(
+    (mode?: AnalysisType) => {
+      if (mode) selectAnalysisType(mode);
+      if (window.location.hash !== "#workspace") {
+        window.location.hash = "#workspace";
+      }
+      setInWorkspace(true);
+      window.scrollTo(0, 0);
+      void refreshHealth();
+    },
+    [refreshHealth, selectAnalysisType]
+  );
+
+  const goHome = useCallback(() => {
+    setHistoryOpen(false);
+    setSettingsOpen(false);
+    if (window.location.hash !== "#top") {
+      window.location.hash = "#top";
+    }
+    setInWorkspace(false);
+    window.scrollTo(0, 0);
+  }, []);
+
+  if (!inWorkspace) {
+    return <LandingView onLaunchWorkspace={launchWorkspace} />;
+  }
+
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col lg:overflow-hidden bg-cream text-ink">
+    <div
+      id="workspace"
+      className="medvision-view-in flex min-h-screen flex-col bg-ivory text-ink min-[901px]:h-dvh"
+    >
       <Header
-        health={health}
-        healthLoading={healthLoading}
-        healthError={healthError}
+        health={healthState.health}
+        healthLoading={healthState.loading}
+        healthError={healthState.error}
         historyCount={workspace.history.length}
-        onRefreshHealth={refreshHealth}
         onOpenHistory={() => {
           setHistoryOpen(true);
           void workspace.refreshHistory();
         }}
         onOpenSettings={() => setSettingsOpen(true)}
+        onGoHome={goHome}
       />
 
-      <main className="flex-1 min-h-0 grid lg:grid-cols-[45fr_55fr] gap-5 p-5 lg:px-8">
-        <div className="flex flex-col gap-5 min-h-0 order-2 lg:order-1">
+      <main className="grid flex-1 min-h-0 grid-cols-1 min-[901px]:grid-cols-[minmax(360px,5fr)_7fr]">
+        <section
+          aria-label="Analysis controls and structured report"
+          className="flex min-h-0 flex-col border-line bg-white min-[901px]:border-r"
+        >
           <AnalysisControls
             analysisType={workspace.analysisType}
             query={workspace.query}
@@ -41,17 +96,17 @@ export function App() {
             hasCurrentImage={workspace.loadedImage !== null}
             hasPriorImage={workspace.priorImage !== null}
             status={workspace.status}
-            statusText={workspace.statusText}
-            onSelectMode={workspace.selectAnalysisType}
+            onSelectAnalysisType={workspace.selectAnalysisType}
             onChangeQuery={workspace.updateQuery}
-            onChangeClinicalContext={workspace.setClinicalContext}
             onResetQuery={workspace.resetQueryToModeDefault}
+            onChangeClinicalContext={workspace.setClinicalContext}
             onAnalyze={workspace.runAnalysis}
             onClear={workspace.clearAll}
           />
 
           <ReportPanel
             status={workspace.status}
+            statusText={workspace.statusText}
             errorMessage={workspace.errorMessage}
             report={workspace.report}
             exportingFormat={workspace.exportingFormat}
@@ -63,47 +118,43 @@ export function App() {
             onExport={workspace.exportReport}
             onSendChatMessage={workspace.sendFollowUpMessage}
           />
-        </div>
+        </section>
 
-        <div className="flex flex-col min-h-0 order-1 lg:order-2">
-          <ImageViewer
-            analysisType={workspace.analysisType}
-            loadedImage={workspace.loadedImage}
-            priorImage={workspace.priorImage}
-            serverMetadata={workspace.report?.image_metadata ?? null}
-            comparisonMetadata={workspace.report?.comparison_metadata ?? null}
-            onSelectFile={workspace.loadFile}
-            onSelectPriorFile={workspace.loadPriorFile}
-            onSelectSample={workspace.loadSyntheticSample}
-            onSwapImages={workspace.swapComparisonImages}
-            onRemoveImage={workspace.removeImage}
-            onRemovePriorImage={workspace.removePriorImage}
-          />
-        </div>
+        <ImageViewer
+          analysisType={workspace.analysisType}
+          loadedImage={workspace.loadedImage}
+          priorImage={workspace.priorImage}
+          onSelectFile={workspace.loadFile}
+          onSelectPriorFile={workspace.loadPriorFile}
+          onLoadSyntheticSample={workspace.loadSyntheticSample}
+          onSwapImages={workspace.swapComparisonImages}
+          onRemoveImage={workspace.removeImage}
+          onRemovePriorImage={workspace.removePriorImage}
+        />
       </main>
 
       <HistoryDrawer
         open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
         items={workspace.history}
         loading={workspace.historyLoading}
         retentionNotice={workspace.retentionNotice}
-        onClose={() => setHistoryOpen(false)}
-        onRefresh={() => void workspace.refreshHistory()}
-        onSelect={workspace.loadReportFromHistory}
-        onDelete={workspace.deleteSavedReport}
+        activeReportId={workspace.report?.report_id ?? null}
+        onSelectReport={workspace.loadReportFromHistory}
+        onDeleteReport={workspace.deleteSavedReport}
       />
 
       <SettingsModal
         open={settingsOpen}
-        health={health}
-        healthError={healthError}
-        onRefreshHealth={refreshHealth}
         onClose={() => setSettingsOpen(false)}
+        health={healthState.health}
+        healthLoading={healthState.loading}
+        healthError={healthState.error}
+        retentionNotice={workspace.retentionNotice}
+        onRefreshHealth={healthState.refresh}
       />
 
       <Toast message={workspace.toast} />
     </div>
   );
 }
-
-export default App;

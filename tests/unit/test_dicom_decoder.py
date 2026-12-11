@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from aethra.services.image_service import ImageService as CompatImageService
-from aethra.services.image_service import ProcessedImage as CompatProcessedImage
-from aethra.services.image_service import decode_dicom as compat_decode_dicom
-from aethra.services.imaging import ImageService, ProcessedImage, decode_dicom
-from aethra.services.imaging.dicom_decoder import extract_first_frame, normalize_to_uint8
+from medvision.services.image_service import ImageService as CompatImageService
+from medvision.services.image_service import ProcessedImage as CompatProcessedImage
+from medvision.services.image_service import decode_dicom as compat_decode_dicom
+from medvision.services.imaging import ImageService, ProcessedImage, decode_dicom
+from medvision.services.imaging.dicom_decoder import extract_first_frame, normalize_to_uint8
 from tests.conftest import make_synthetic_dicom_bytes
 
 

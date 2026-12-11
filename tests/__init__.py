@@ -1,1 +1,1 @@
-"""AETHRA automated test suite (Phase 2+ placeholder — not yet implemented)."""
+"""MedVision automated unit and API integration test suite."""

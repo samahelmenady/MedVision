@@ -1,124 +1,137 @@
-import { Contrast, Move, RotateCcw, Sun, ZoomIn, ZoomOut } from "lucide-react";
-
 interface ViewerHudProps {
   zoom: number;
-  panEnabled: boolean;
   brightness: number;
   contrast: number;
-  activeSlider: "brightness" | "contrast" | null;
-  onZoomOut: () => void;
-  onZoomIn: () => void;
-  onTogglePan: () => void;
-  onToggleSlider: (slider: "brightness" | "contrast") => void;
-  onChangeBrightness: (value: number) => void;
-  onChangeContrast: (value: number) => void;
+  invert: boolean;
+  onZoomChange: (next: number) => void;
+  onZoomStep: (delta: number) => void;
+  onBrightnessChange: (next: number) => void;
+  onContrastChange: (next: number) => void;
+  onInvertChange: (next: boolean) => void;
   onResetView: () => void;
+  onReplaceImage: () => void;
+  onRemoveImage: () => void;
 }
 
 export function ViewerHud({
   zoom,
-  panEnabled,
   brightness,
   contrast,
-  activeSlider,
-  onZoomOut,
-  onZoomIn,
-  onTogglePan,
-  onToggleSlider,
-  onChangeBrightness,
-  onChangeContrast,
+  invert,
+  onZoomChange,
+  onZoomStep,
+  onBrightnessChange,
+  onContrastChange,
+  onInvertChange,
   onResetView,
+  onReplaceImage,
+  onRemoveImage,
 }: ViewerHudProps) {
-  const hudBtnClass =
-    "w-9 h-9 inline-flex items-center justify-center rounded-xl text-white/85 hover:bg-white/10 transition-colors";
-
   return (
-    <>
-      {activeSlider && (
-        <div className="absolute bottom-[68px] left-1/2 -translate-x-1/2 w-60 rounded-2xl bg-[#2A2428]/95 border border-white/10 p-4 text-xs text-white z-20 shadow-lg">
-          <div className="flex justify-between mb-2">
-            <span>{activeSlider === "brightness" ? "Brightness" : "Contrast"}</span>
-            <span className="text-white/60">
-              {activeSlider === "brightness" ? brightness : contrast}%
-            </span>
-          </div>
+    <div className="flex flex-wrap items-center gap-x-[18px] gap-y-2.5 border-t border-[#332C31] px-[18px] py-3 text-xs text-[#DDD3DA] shrink-0">
+      <div className="flex items-center gap-2">
+        <label htmlFor="viewer-zoom" className="flex items-center gap-2 font-normal">
+          <span>Zoom</span>
           <input
-            aria-label={activeSlider === "brightness" ? "Brightness" : "Contrast"}
+            id="viewer-zoom"
             type="range"
-            style={{ accentColor: "#F5D8C9" }}
+            aria-label="Zoom"
             min={50}
-            max={activeSlider === "brightness" ? 170 : 200}
-            value={activeSlider === "brightness" ? brightness : contrast}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              if (activeSlider === "brightness") onChangeBrightness(next);
-              else onChangeContrast(next);
-            }}
+            max={300}
+            value={zoom}
+            onChange={(event) => onZoomChange(Number(event.target.value))}
+            className="w-[90px] accent-mauve"
           />
-        </div>
-      )}
-
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-0.5 rounded-2xl bg-[#2A2428]/90 border border-white/10 px-1.5 py-1.5 z-20">
+        </label>
         <button
           type="button"
-          title="Zoom out"
+          onClick={() => onZoomStep(-20)}
           aria-label="Zoom out"
-          className={hudBtnClass}
-          onClick={onZoomOut}
+          className="px-1 text-mauve hover:text-white"
         >
-          <ZoomOut className="w-4 h-4" />
+          −
         </button>
-        <span className="text-xs text-white/80 w-11 text-center tabular-nums">
-          {Math.round(zoom * 100)}%
+        <span className="min-w-[38px] text-center tabular-nums text-mauve">
+          {zoom}%
         </span>
         <button
           type="button"
-          title="Zoom in"
+          onClick={() => onZoomStep(20)}
           aria-label="Zoom in"
-          className={hudBtnClass}
-          onClick={onZoomIn}
+          className="px-1 text-mauve hover:text-white"
         >
-          <ZoomIn className="w-4 h-4" />
-        </button>
-        <span className="w-px h-5 bg-white/15 mx-1" />
-        <button
-          type="button"
-          title="Toggle drag pan"
-          aria-label="Toggle drag pan"
-          className={`${hudBtnClass} ${panEnabled ? "bg-white/15" : ""}`}
-          onClick={onTogglePan}
-        >
-          <Move className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          title="Brightness"
-          aria-label="Brightness"
-          className={`${hudBtnClass} ${activeSlider === "brightness" ? "bg-white/15" : ""}`}
-          onClick={() => onToggleSlider("brightness")}
-        >
-          <Sun className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          title="Contrast"
-          aria-label="Contrast"
-          className={`${hudBtnClass} ${activeSlider === "contrast" ? "bg-white/15" : ""}`}
-          onClick={() => onToggleSlider("contrast")}
-        >
-          <Contrast className="w-4 h-4" />
-        </button>
-        <span className="w-px h-5 bg-white/15 mx-1" />
-        <button
-          type="button"
-          title="Reset zoom and adjustments"
-          aria-label="Reset zoom"
-          className={hudBtnClass}
-          onClick={onResetView}
-        >
-          <RotateCcw className="w-4 h-4" />
+          +
         </button>
       </div>
-    </>
+
+      <label
+        htmlFor="viewer-brightness"
+        className="flex items-center gap-2 font-normal"
+      >
+        <span>Brightness</span>
+        <input
+          id="viewer-brightness"
+          type="range"
+          aria-label="Brightness"
+          min={40}
+          max={180}
+          value={brightness}
+          onChange={(event) => onBrightnessChange(Number(event.target.value))}
+          className="w-[90px] accent-mauve"
+        />
+      </label>
+
+      <label
+        htmlFor="viewer-contrast"
+        className="flex items-center gap-2 font-normal"
+      >
+        <span>Contrast</span>
+        <input
+          id="viewer-contrast"
+          type="range"
+          aria-label="Contrast"
+          min={40}
+          max={220}
+          value={contrast}
+          onChange={(event) => onContrastChange(Number(event.target.value))}
+          className="w-[90px] accent-mauve"
+        />
+      </label>
+
+      <label className="flex cursor-pointer items-center gap-1.5 font-normal">
+        <input
+          type="checkbox"
+          aria-label="Invert"
+          checked={invert}
+          onChange={(event) => onInvertChange(event.target.checked)}
+          className="accent-mauve"
+        />
+        <span>Invert</span>
+      </label>
+
+      <div className="ml-auto flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          onClick={onResetView}
+          className="cursor-pointer border-0 bg-transparent text-inherit underline underline-offset-4 hover:text-white"
+        >
+          Reset view
+        </button>
+        <button
+          type="button"
+          onClick={onReplaceImage}
+          className="cursor-pointer border-0 bg-transparent text-inherit underline underline-offset-4 hover:text-white"
+        >
+          Replace image
+        </button>
+        <button
+          type="button"
+          onClick={onRemoveImage}
+          className="cursor-pointer border-0 bg-transparent text-mauve underline underline-offset-4 hover:text-white"
+        >
+          Remove image
+        </button>
+      </div>
+    </div>
   );
 }

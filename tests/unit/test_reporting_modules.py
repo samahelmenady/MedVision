@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from aethra.schemas.analysis import ClinicalContext, ComparisonMetadata, ImageMetadata
-from aethra.schemas.common import AnalysisType, BackendType
-from aethra.services.report_service import PdfExporter as CompatPdfExporter
-from aethra.services.report_service import ReportService as CompatReportService
-from aethra.services.report_service import parse_sections as compat_parse_sections
-from aethra.services.report_service import render_markdown as compat_render_markdown
-from aethra.services.reporting import (
+from medvision.schemas.analysis import ClinicalContext, ComparisonMetadata, ImageMetadata
+from medvision.schemas.common import AnalysisType, BackendType
+from medvision.services.report_service import PdfExporter as CompatPdfExporter
+from medvision.services.report_service import ReportService as CompatReportService
+from medvision.services.report_service import parse_sections as compat_parse_sections
+from medvision.services.report_service import render_markdown as compat_render_markdown
+from medvision.services.reporting import (
     PdfExporter,
     ReportService,
     detect_truncation,

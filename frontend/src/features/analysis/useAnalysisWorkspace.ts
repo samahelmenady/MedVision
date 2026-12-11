@@ -162,7 +162,7 @@ export function useAnalysisWorkspace() {
 
     setStatus("running");
     setStatusText(
-      isTwoImageMode ? "Comparing Current vs Prior..." : "Uploading image to AETHRA API..."
+      isTwoImageMode ? "Comparing Current vs Prior..." : "Uploading image to MedVision API..."
     );
     setErrorMessage(null);
     setReport(null);

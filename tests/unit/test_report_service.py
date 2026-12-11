@@ -6,11 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from aethra.core.exceptions import PdfExportError, ReportNotFoundError, ValidationError
-from aethra.schemas.analysis import ComparisonMetadata, ImageMetadata
-from aethra.schemas.common import AnalysisType, BackendType
-from aethra.services.reporting import ReportService
-from aethra.services.reporting import pdf_exporter as pdf_exporter_module
+from medvision.core.exceptions import PdfExportError, ReportNotFoundError, ValidationError
+from medvision.schemas.analysis import ComparisonMetadata, ImageMetadata
+from medvision.schemas.common import AnalysisType, BackendType
+from medvision.services.reporting import ReportService
+from medvision.services.reporting import pdf_exporter as pdf_exporter_module
 
 
 def _sample_meta() -> ImageMetadata:

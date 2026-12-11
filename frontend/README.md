@@ -1,6 +1,6 @@
-# AETHRA Frontend (`React + TypeScript + Vite + Tailwind CSS`)
+# MedVision Frontend (`React + TypeScript + Vite + Tailwind CSS`)
 
-Single-page medical image analysis workspace for **AETHRA**, integrated with the FastAPI v1 backend (`src/aethra/`).
+Single-page medical image analysis workspace for **MedVision**, integrated with the FastAPI v1 backend (`src/medvision/`).
 
 ## Role & Implemented Features
 
@@ -25,7 +25,7 @@ To start the FastAPI backend in another terminal from the repository root:
 ```powershell
 $env:PYTHONPATH = "src"
 $env:INFERENCE_BACKEND = "mock"
-.venv311\Scripts\python.exe -m uvicorn aethra.api.app:create_app --factory --host 127.0.0.1 --port 8000
+.venv311\Scripts\python.exe -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
 ## Model & Safety Notice

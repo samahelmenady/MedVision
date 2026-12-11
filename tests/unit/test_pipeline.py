@@ -7,20 +7,20 @@ import logging
 import numpy as np
 import pytest
 
-from aethra.backends.mock import MockBackend
-from aethra.backends.registry import create_backend
-from aethra.core.exceptions import (
+from medvision.backends.mock import MockBackend
+from medvision.backends.registry import create_backend
+from medvision.core.exceptions import (
     BackendUnavailableError,
     ImageProcessingError,
     InferenceExecutionError,
     ValidationError,
 )
-from aethra.schemas.analysis import ClinicalContext
-from aethra.schemas.common import AnalysisType, BackendType
-from aethra.services.image_service import ImageService
-from aethra.services.pipeline import AnalysisPipeline
-from aethra.services.prompt_service import PromptService
-from aethra.services.report_service import ReportService
+from medvision.schemas.analysis import ClinicalContext
+from medvision.schemas.common import AnalysisType, BackendType
+from medvision.services.image_service import ImageService
+from medvision.services.pipeline import AnalysisPipeline
+from medvision.services.prompt_service import PromptService
+from medvision.services.report_service import ReportService
 from tests.conftest import make_png_bytes, make_synthetic_dicom_bytes
 
 

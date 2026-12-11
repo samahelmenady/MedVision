@@ -6,17 +6,17 @@ import logging
 
 import pytest
 
-from aethra.backends.mock import MockBackend
-from aethra.core.exceptions import (
+from medvision.backends.mock import MockBackend
+from medvision.core.exceptions import (
     BackendUnavailableError,
     ReportNotFoundError,
     ValidationError,
 )
-from aethra.schemas.analysis import ImageMetadata
-from aethra.schemas.common import AnalysisType, BackendType
-from aethra.services.chat_service import ChatService
-from aethra.services.prompt_service import PromptService
-from aethra.services.report_service import ReportService
+from medvision.schemas.analysis import ImageMetadata
+from medvision.schemas.common import AnalysisType, BackendType
+from medvision.services.chat_service import ChatService
+from medvision.services.prompt_service import PromptService
+from medvision.services.report_service import ReportService
 
 
 def _sample_meta(filename: str) -> ImageMetadata:

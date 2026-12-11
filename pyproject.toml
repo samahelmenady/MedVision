@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aethra"
+name = "medvision"
 version = "0.2.0"
-description = "AETHRA — Modular Multimodal Medical Image Analysis Backend (Educational/Research Use Only)"
+description = "MedVision — Modular Multimodal Medical Image Analysis Backend (Educational/Research Use Only)"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",

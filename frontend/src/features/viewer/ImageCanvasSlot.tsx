@@ -1,186 +1,242 @@
-import { useRef, useState } from "react";
-import { FileCode2, Trash2, Upload } from "lucide-react";
+import { useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { FileCode2, RefreshCw, X } from "lucide-react";
 
-import type { ImageMetadata, LoadedImageFile } from "../../types/api";
+import type { LoadedImageFile } from "../../types/api";
 import { formatFileSize } from "./fileValidation";
-import { SYNTHETIC_SAMPLES, type SyntheticSampleSpec } from "./syntheticSamples";
+import {
+  renderSyntheticSampleDataUrl,
+  SYNTHETIC_SAMPLES,
+  type SyntheticSampleSpec,
+} from "./syntheticSamples";
 
-export interface ImageCanvasSlotProps {
+interface ImageCanvasSlotProps {
+  slotKind: "current" | "prior";
   label?: string;
   image: LoadedImageFile | null;
-  metadata: ImageMetadata | null;
   zoom: number;
   pan: { x: number; y: number };
-  setPan: (next: { x: number; y: number }) => void;
-  panEnabled: boolean;
   brightness: number;
   contrast: number;
-  samples: Record<string, string>;
-  onDropFile: (file: File) => void;
-  onBrowse: () => void;
-  onRemove?: () => void;
-  onPickSample: (spec: SyntheticSampleSpec, dataUrl: string) => void;
+  invert: boolean;
+  isComparison: boolean;
+  onSelectFile: (file: File) => void;
+  onLoadSample?: (
+    spec: SyntheticSampleSpec,
+    dataUrl: string,
+    slot?: "current" | "prior"
+  ) => void;
+  onRemove: () => void;
+  onPanChange: (next: { x: number; y: number }) => void;
+  onWheelZoom: (deltaY: number) => void;
+  fileInputRef?: React.RefObject<HTMLInputElement>;
 }
 
 export function ImageCanvasSlot({
+  slotKind,
   label,
   image,
-  metadata,
   zoom,
   pan,
-  setPan,
-  panEnabled,
   brightness,
   contrast,
-  samples,
-  onDropFile,
-  onBrowse,
+  invert,
+  isComparison,
+  onSelectFile,
+  onLoadSample,
   onRemove,
-  onPickSample,
+  onPanChange,
+  onWheelZoom,
+  fileInputRef,
 }: ImageCanvasSlotProps) {
-  const [isDragging, setIsDragging] = useState(false);
-  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const localInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = fileInputRef ?? localInputRef;
+  const triggerSample = (sampleId: SyntheticSampleSpec["id"]) => {
+    if (!onLoadSample) return;
+    const spec =
+      SYNTHETIC_SAMPLES.find((item) => item.id === sampleId) ?? SYNTHETIC_SAMPLES[0];
+    const dataUrl = renderSyntheticSampleDataUrl(spec.id);
+    onLoadSample(spec, dataUrl, slotKind);
+  };
+  const [draggingOver, setDraggingOver] = useState(false);
+  const [panning, setPanning] = useState(false);
+  const panOriginRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(
+    null
+  );
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setDraggingOver(false);
+    const dropped = event.dataTransfer.files?.[0];
+    if (dropped) onSelectFile(dropped);
+  };
+
+  const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (!image?.previewUrl || image.isDicom) return;
+    setPanning(true);
+    panOriginRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      origX: pan.x,
+      origY: pan.y,
+    };
+  };
+
+  const handleMouseMove = (event: MouseEvent<HTMLDivElement>) => {
+    if (!panning || !panOriginRef.current) return;
+    onPanChange({
+      x: panOriginRef.current.origX + (event.clientX - panOriginRef.current.startX),
+      y: panOriginRef.current.origY + (event.clientY - panOriginRef.current.startY),
+    });
+  };
+
+  const stopPanning = () => {
+    setPanning(false);
+    panOriginRef.current = null;
+  };
+
+  const filterStyle = `brightness(${brightness}%) contrast(${contrast}%) invert(${invert ? 1 : 0})`;
 
   return (
     <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        setIsDragging(true);
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDraggingOver(true);
       }}
-      onDragLeave={() => setIsDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setIsDragging(false);
-        const dropped = e.dataTransfer.files?.[0];
-        if (dropped) onDropFile(dropped);
+      onDragLeave={() => setDraggingOver(false)}
+      onDrop={handleDrop}
+      onWheel={(event) => {
+        if (image?.previewUrl) {
+          event.preventDefault();
+          onWheelZoom(event.deltaY);
+        }
       }}
-      onPointerDown={(e) => {
-        if (!image || image.isDicom || !panEnabled) return;
-        dragOriginRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }}
-      onPointerMove={(e) => {
-        if (!dragOriginRef.current) return;
-        setPan({
-          x: e.clientX - dragOriginRef.current.x,
-          y: e.clientY - dragOriginRef.current.y,
-        });
-      }}
-      onPointerUp={() => {
-        dragOriginRef.current = null;
-      }}
-      className={`relative flex-1 min-w-0 min-h-[240px] flex items-center justify-center overflow-hidden bg-[#1B1719] ${
-        image && !image.isDicom && panEnabled ? "cursor-grab active:cursor-grabbing" : ""
-      } ${isDragging ? "ring-2 ring-inset ring-soft" : ""}`}
+      onMouseDown={handleMouseDown}
+      onMouseMove={handleMouseMove}
+      onMouseUp={stopPanning}
+      onMouseLeave={stopPanning}
+      className={`relative grid min-h-[280px] flex-1 place-items-center overflow-hidden rounded-xl transition-shadow ${
+        isComparison ? "border border-[#332C31] bg-black/30" : ""
+      } ${draggingOver ? "shadow-[inset_0_0_0_2px_#B6A1AE]" : ""}`}
     >
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".jpg,.jpeg,.png,.dcm,.dicom,image/jpeg,image/png,application/dicom"
+        className="sr-only"
+        aria-label={label ? `Upload ${label} image` : "Upload medical image"}
+        onChange={(event) => {
+          const picked = event.target.files?.[0];
+          if (picked) onSelectFile(picked);
+          event.target.value = "";
+        }}
+      />
+
       {label && (
-        <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5">
-          <span className="rounded-full bg-black/55 border border-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
-            {label}
-          </span>
+        <div className="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-film/85 px-3 py-1 text-[11px] font-semibold text-[#EFE7EC] border border-[#332C31]">
+          <span>{label}</span>
           {image && (
-            <span className="rounded-full bg-black/45 px-2.5 py-0.5 text-[11px] text-white/80 max-w-[140px] truncate">
-              {image.name}
-            </span>
+            <>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  inputRef.current?.click();
+                }}
+                aria-label={`Replace ${label.toLowerCase()} image`}
+                className="ml-1 text-mauve hover:text-white"
+              >
+                <RefreshCw className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onRemove();
+                }}
+                aria-label={`Remove ${label.toLowerCase()} image`}
+                className="text-mauve hover:text-white"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </>
           )}
         </div>
       )}
 
-      {image && onRemove && label && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
-          }}
-          aria-label={`Remove ${label}`}
-          title={`Remove ${label}`}
-          className="absolute right-3 top-3 z-10 w-8 h-8 rounded-xl bg-black/55 hover:bg-black/75 text-white/85 flex items-center justify-center transition-colors"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      )}
-
-      {!image ? (
-        <div className="flex flex-col items-center justify-center gap-3 px-4 text-center py-6">
-          <span className="w-12 h-12 rounded-2xl bg-white/10 text-white flex items-center justify-center">
-            <Upload className="w-5 h-5" />
-          </span>
-          <div>
-            <p className="text-base font-medium text-white">
-              {label ? `Drop ${label.toLowerCase()} image` : "Drop a medical image here"}
-            </p>
-            <p className="text-xs text-white/60 mt-1">
-              JPEG, PNG, or DICOM (.dcm, .dicom) · up to 50 MB
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onBrowse}
-            className="h-9 rounded-xl bg-white px-4 text-xs font-medium text-ink hover:bg-lilac transition-colors"
-          >
-            Browse files
-          </button>
-          <div className="flex flex-wrap justify-center items-center gap-1.5 text-[11px] text-white/60">
-            <span>sample:</span>
-            {SYNTHETIC_SAMPLES.map((sample) => (
+      {!image && (
+        <div className="max-w-md px-6 py-8 text-center">
+          <h3 className="mb-2 font-serif text-[34px] font-light leading-[1.1] text-[#EFE7EC]">
+            {slotKind === "prior" ? "Place prior image here" : "Place an image here"}
+          </h3>
+          <p className="mb-5 text-sm text-mauve">
+            Drag and drop a JPEG, PNG or DICOM file.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="medvision-btn border-[#EFE7EC] bg-[#EFE7EC] text-plum hover:bg-white"
+            >
+              {slotKind === "prior" ? "Upload prior image" : "Upload image"}
+            </button>
+            {onLoadSample && (
               <button
-                key={sample.id}
                 type="button"
-                onClick={() => onPickSample(sample, samples[sample.id] ?? "")}
-                className="rounded-full bg-white/10 px-2.5 py-1 text-white/85 hover:bg-white/20 transition-colors"
+                onClick={() => triggerSample("chest")}
+                className="medvision-btn-ghost border-[#6B5C66] text-[#EFE7EC] hover:bg-white/10"
               >
-                {sample.label}
+                Load synthetic sample
               </button>
-            ))}
+            )}
           </div>
-        </div>
-      ) : image.isDicom ? (
-        <div className="max-w-xs px-4 text-center text-white">
-          <span className="w-12 h-12 rounded-2xl bg-white/10 text-peach flex items-center justify-center mx-auto mb-3">
-            <FileCode2 className="w-6 h-6" />
-          </span>
-          <p className="text-sm font-semibold truncate">{image.name}</p>
-          <p className="text-xs text-white/65 mt-1">
-            DICOM staged · {formatFileSize(image.sizeBytes)}
-          </p>
-          <p className="text-[11px] text-white/75 leading-relaxed mt-2.5 bg-white/10 rounded-xl px-3 py-2.5">
-            Raw DICOM pixels cannot be previewed directly in browser. Backend decodes pixels,
-            Rescale LUT, Windowing, and MONOCHROME1.
-          </p>
-          {metadata && (
-            <div className="mt-3 grid grid-cols-2 gap-1.5 text-left text-[11px] bg-[#2A2428]/90 border border-white/10 rounded-xl p-2.5">
-              <div>
-                <span className="text-white/55 block">Modality</span>
-                <span>{metadata.modality ?? "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-white/55 block">Size</span>
-                <span>
-                  {metadata.width} × {metadata.height}
-                </span>
-              </div>
-              <div>
-                <span className="text-white/55 block">Photometric</span>
-                <span>{metadata.photometric_interpretation ?? "N/A"}</span>
-              </div>
-              <div>
-                <span className="text-white/55 block">Frames</span>
-                <span>{metadata.num_frames}</span>
-              </div>
+
+          {onLoadSample && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-mauve">
+              <span>Synthetic presets:</span>
+              {SYNTHETIC_SAMPLES.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  onClick={() => triggerSample(sample.id)}
+                  className="rounded-full border border-[#332C31] px-2.5 py-1 text-[11px] text-[#DDD3DA] transition-colors hover:border-mauve hover:text-white"
+                >
+                  {sample.label}
+                </button>
+              ))}
             </div>
           )}
         </div>
-      ) : (
+      )}
+
+      {image && image.isDicom && (
+        <div className="mx-6 max-w-md rounded-xl border border-[#332C31] bg-black/45 p-6 text-center">
+          <FileCode2 className="mx-auto mb-3 h-8 w-8 text-mauve" />
+          <p className="font-serif text-2xl font-light text-[#EFE7EC]">
+            DICOM study staged
+          </p>
+          <p className="mt-1 font-mono text-xs text-mauve">{image.name}</p>
+          <p className="mt-1 text-xs text-mauve">
+            {formatFileSize(image.sizeBytes)} · {image.extension.toUpperCase()}
+          </p>
+          <p className="mt-3 text-xs leading-relaxed text-[#DDD3DA]">
+            Raw DICOM pixels cannot be previewed directly in browser; original file
+            will be processed by the backend.
+          </p>
+        </div>
+      )}
+
+      {image && !image.isDicom && image.previewUrl && (
         <img
-          src={image.previewUrl ?? ""}
+          src={image.previewUrl}
           alt={image.name}
           draggable={false}
-          className="absolute inset-0 w-full h-full object-contain select-none"
           style={{
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-            filter: `brightness(${brightness}%) contrast(${contrast}%)`,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom / 100})`,
+            filter: filterStyle,
           }}
+          className={`absolute inset-4 h-[calc(100%-32px)] w-[calc(100%-32px)] select-none object-contain transition-transform duration-150 ${
+            panning ? "cursor-grabbing" : "cursor-grab"
+          }`}
         />
       )}
     </div>
