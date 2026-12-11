@@ -1,0 +1,40 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: #f8f6f2;
+    color: #251e24;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid #592849;
+    outline-offset: 2px;
+  }
+}
+
+.aethra-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.aethra-scroll::-webkit-scrollbar-thumb {
+  background: #e1dad2;
+  border-radius: 8px;
+}
+
+.aethra-viewer {
+  background-color: #1b1719;
+  touch-action: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
