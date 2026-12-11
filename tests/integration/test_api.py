@@ -163,3 +163,108 @@ def test_api_maps_backend_failure_and_unavailability(tmp_settings) -> None:
     )
     assert res_down.status_code == 503
     assert res_down.json()["error"]["code"] == "backend_unavailable"
+
+
+def test_phase5_clinical_context_comparison_history_delete_and_chat_endpoints(tmp_settings) -> None:
+    app = create_app(settings=tmp_settings)
+    client = TestClient(app)
+
+    # Health & OpenAPI paths include Phase 5 routes & retention metadata
+    health = client.get("/api/v1/health").json()
+    assert health["local_storage_only"] is True
+    assert health["report_retention_days"] == tmp_settings.report_retention_days
+
+    openapi_paths = client.get("/openapi.json").json()["paths"]
+    assert "/api/v1/comparisons" in openapi_paths
+    assert "/api/v1/reports" in openapi_paths
+    assert "/api/v1/reports/{report_id}/chat" in openapi_paths
+
+    # Analysis with optional ClinicalContext (valid JSON)
+    ctx_payload = '{"age": 54, "sex": "male", "symptoms": "Synthetic chest screen", "examination_notes": "PA"}'
+    r1 = client.post(
+        "/api/v1/analyses",
+        files={"image": ("study_a.png", make_png_bytes(44, 32), "image/png")},
+        data={
+            "analysis_type": "general",
+            "query": "Analyze with context",
+            "clinical_context": ctx_payload,
+        },
+    )
+    assert r1.status_code == 200
+    d1 = r1.json()
+    report_1 = d1["report_id"]
+    assert d1["clinical_context"]["age"] == 54
+    assert d1["clinical_context"]["sex"] == "male"
+    assert d1["structured_sections"]["limitations"] is not None
+
+    # Invalid clinical_context (negative age or malformed JSON) -> 400 validation_error
+    bad_ctx = client.post(
+        "/api/v1/analyses",
+        files={"image": ("study_bad.png", make_png_bytes(), "image/png")},
+        data={"analysis_type": "general", "query": "Bad context", "clinical_context": '{"age": -5}'},
+    )
+    assert bad_ctx.status_code == 400
+    assert bad_ctx.json()["error"]["code"] == "validation_error"
+
+    # Two-image Comparison endpoint (PNG + DICOM)
+    prior_dcm = make_synthetic_dicom_bytes(
+        np.full((24, 28), 110, dtype=np.uint16),
+        photometric="MONOCHROME2",
+    )
+    comp = client.post(
+        "/api/v1/comparisons",
+        files=[
+            ("current_image", ("current.png", make_png_bytes(60, 40), "image/png")),
+            ("prior_image", ("prior.dcm", prior_dcm, "application/dicom")),
+        ],
+        data={"query": "Compare current PNG vs prior DICOM"},
+    )
+    assert comp.status_code == 200
+    comp_data = comp.json()
+    report_2 = comp_data["report_id"]
+    assert comp_data["analysis_type"] == "comparison"
+    assert comp_data["comparison_metadata"]["current_image"]["filename"] == "current.png"
+    assert comp_data["comparison_metadata"]["prior_image"]["filename"] == "prior.dcm"
+    assert len(comp_data["comparison_metadata"]["technical_differences"]) >= 1
+
+    # Invalid second image in comparison -> 415
+    bad_comp = client.post(
+        "/api/v1/comparisons",
+        files=[
+            ("current_image", ("current.png", make_png_bytes(), "image/png")),
+            ("prior_image", ("prior.txt", b"not-image", "text/plain")),
+        ],
+        data={"query": "Should fail"},
+    )
+    assert bad_comp.status_code == 415
+
+    # Follow-up Chat strictly isolated between report_1 and report_2
+    chat_post = client.post(
+        f"/api/v1/reports/{report_1}/chat",
+        json={"message": "What are the limitations of study_a?"},
+    )
+    assert chat_post.status_code == 200
+    assert chat_post.json()["report_id"] == report_1
+    assert "mock" in chat_post.json()["assistant_message"]["content"].lower()
+
+    chat_r1 = client.get(f"/api/v1/reports/{report_1}/chat")
+    chat_r2 = client.get(f"/api/v1/reports/{report_2}/chat")
+    assert chat_r1.status_code == 200 and len(chat_r1.json()["messages"]) == 2
+    assert chat_r2.status_code == 200 and chat_r2.json()["messages"] == []
+
+    # List persisted reports (newest-first)
+    listing = client.get("/api/v1/reports")
+    assert listing.status_code == 200
+    list_body = listing.json()
+    assert list_body["total"] == 2
+    assert [item["report_id"] for item in list_body["items"]] == [report_2, report_1]
+    assert list_body["items"][0]["is_comparison"] is True
+
+    # Delete report_1 -> subsequent GET report and GET chat return 404
+    deleted = client.delete(f"/api/v1/reports/{report_1}")
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+
+    assert client.get(f"/api/v1/reports/{report_1}").status_code == 404
+    assert client.get(f"/api/v1/reports/{report_1}/chat").status_code == 404
+    assert client.delete(f"/api/v1/reports/{report_1}").status_code == 404

@@ -1,10 +1,11 @@
-"""Structured report parsing, persistence, and Unicode/Arabic PDF export."""
+"""Structured report parsing, persistence, history management, and Unicode/Arabic PDF export."""
 
 from __future__ import annotations
 
 import re
+import shutil
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fpdf import FPDF
@@ -12,9 +13,14 @@ from fpdf import FPDF
 from aethra.core.config import PROJECT_ROOT, AethraSettings
 from aethra.core.exceptions import PdfExportError, ReportNotFoundError, ValidationError
 from aethra.core.logging import get_logger
-from aethra.schemas.analysis import ImageMetadata
+from aethra.schemas.analysis import (
+    ClinicalContext,
+    ComparisonMetadata,
+    ImageMetadata,
+    StructuredSections,
+)
 from aethra.schemas.common import AnalysisType, BackendType
-from aethra.schemas.report import StoredReport
+from aethra.schemas.report import ReportSummary, StoredReport
 
 logger = get_logger(__name__)
 
@@ -22,7 +28,7 @@ _ARABIC_CHAR_PATTERN = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]")
 _HEADING_PATTERN = re.compile(
     r"^\s*(?:#{1,6}\s*)?(?:\*{1,2})?(?:[IVXLCDM]+\.\s*|\d+\.\s*)?(?:\*{1,2})?"
     r"(TECHNIQUE|COMPARISON|FINDINGS|IMPRESSIONS?|RECOMMENDATIONS?|CONCLUSIONS?|"
-    r"DIFFERENTIAL(?:\s+DIAGNOSIS)?|CLINICAL\s+HISTORY|HISTORY|INDICATION|"
+    r"DIFFERENTIAL(?:\s+DIAGNOSIS)?|LIMITATIONS?|CLINICAL\s+HISTORY|HISTORY|INDICATION|"
     r"OBSERVATIONS?|SUMMARY|ASSESSMENT|PLAN|DESCRIPTION|ANATOMY|CLINICAL\s+CORRELATIONS?)"
     r"\s*:?\s*(?:\*{1,2})?\s*:?\s*(.*)$",
     re.IGNORECASE,
@@ -39,7 +45,7 @@ _FONT_SEARCH_CANDIDATES: tuple[Path, ...] = (
 
 
 class ReportService:
-    """Creates, persists, retrieves, and exports structured medical analysis reports."""
+    """Creates, persists, lists, deletes, retrieves, and exports structured reports."""
 
     def __init__(self, settings: AethraSettings) -> None:
         self._settings = settings
@@ -56,13 +62,16 @@ class ReportService:
         backend_used: BackendType,
         model_id: str,
         image_metadata: ImageMetadata,
+        clinical_context: ClinicalContext | None = None,
+        comparison_metadata: ComparisonMetadata | None = None,
         finish_reason: str = "stop",
     ) -> StoredReport:
-        """Parse sections, detect truncation, persist JSON and Markdown idempotently."""
+        """Parse sections cleanly (no invented fields), detect truncation, persist JSON/MD."""
         report_id = str(uuid.uuid4())
         created_at = datetime.now(UTC)
         cleaned_text = raw_text.strip()
         sections = self.parse_sections(cleaned_text)
+        structured = self.extract_structured_sections(sections)
         truncated, warnings = self.detect_truncation(cleaned_text, finish_reason)
 
         markdown = self.render_markdown(
@@ -72,7 +81,9 @@ class ReportService:
             backend_used=backend_used,
             analysis_type=analysis_type,
             query=query,
+            clinical_context=clinical_context,
             image_metadata=image_metadata,
+            comparison_metadata=comparison_metadata,
             sections=sections,
             raw_text=cleaned_text,
             truncated=truncated,
@@ -88,8 +99,11 @@ class ReportService:
             backend_used=backend_used,
             analysis_type=analysis_type,
             query=query,
+            clinical_context=clinical_context,
             image_metadata=image_metadata,
+            comparison_metadata=comparison_metadata,
             sections=sections,
+            structured_sections=structured,
             raw_text=cleaned_text,
             markdown=markdown,
             truncated=truncated,
@@ -101,11 +115,11 @@ class ReportService:
         bundle_dir.mkdir(parents=True, exist_ok=True)
         (bundle_dir / "report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
         (bundle_dir / "report.md").write_text(report.markdown, encoding="utf-8")
-        logger.info("Persisted report '%s' at %s", report_id, bundle_dir)
+        logger.info("Persisted report '%s'", report_id)
         return report
 
     def get_report(self, report_id: str) -> StoredReport:
-        """Load a persisted report by ID."""
+        """Load a persisted report by ID after strict UUID and path-containment validation."""
         bundle_dir = self._validate_and_resolve_bundle(report_id)
         json_path = bundle_dir / "report.json"
         if not json_path.exists():
@@ -114,6 +128,82 @@ class ReportService:
                 details={"report_id": report_id},
             )
         return StoredReport.model_validate_json(json_path.read_text(encoding="utf-8"))
+
+    def list_reports(self, *, limit: int | None = None) -> list[ReportSummary]:
+        """List stored reports sorted newest-first without exposing raw clinical queries."""
+        max_items = limit or self._settings.max_stored_reports
+        summaries: list[ReportSummary] = []
+
+        if not self._report_dir.exists():
+            return summaries
+
+        for child in self._report_dir.iterdir():
+            if not child.is_dir():
+                continue
+            try:
+                parsed = uuid.UUID(child.name)
+            except ValueError:
+                continue
+            if str(parsed) != child.name.lower():
+                continue
+            json_path = child / "report.json"
+            if not json_path.exists():
+                continue
+            try:
+                report = StoredReport.model_validate_json(json_path.read_text(encoding="utf-8"))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Skipping unreadable report bundle '%s': %s", child.name, exc)
+                continue
+
+            snippet = (
+                report.structured_sections.impression
+                or report.structured_sections.findings
+                or report.sections.get("Summary")
+                or report.raw_text
+            ).strip()
+            if len(snippet) > 160:
+                snippet = snippet[:157].rstrip() + "..."
+
+            summaries.append(
+                ReportSummary(
+                    report_id=report.report_id,
+                    created_at=report.created_at,
+                    analysis_type=report.analysis_type,
+                    backend_used=report.backend_used,
+                    model_id=report.model_id,
+                    filename=report.image_metadata.filename,
+                    image_format=report.image_metadata.format,
+                    modality=report.image_metadata.modality,
+                    is_comparison=report.comparison_metadata is not None,
+                    truncated=report.truncated,
+                    summary=snippet,
+                )
+            )
+
+        summaries.sort(key=lambda item: item.created_at, reverse=True)
+        return summaries[:max_items]
+
+    def delete_report(self, report_id: str) -> None:
+        """Delete a stored report bundle (JSON, Markdown, PDF, and chat history)."""
+        bundle_dir = self._validate_and_resolve_bundle(report_id)
+        if not bundle_dir.exists() or not (bundle_dir / "report.json").exists():
+            raise ReportNotFoundError(
+                f"Report '{report_id}' was not found.",
+                details={"report_id": report_id},
+            )
+        shutil.rmtree(bundle_dir)
+        logger.info("Deleted report bundle '%s'", report_id)
+
+    def cleanup_expired_reports(self, *, now: datetime | None = None) -> int:
+        """Apply local retention policy by removing reports older than retention days."""
+        ref_now = now or datetime.now(UTC)
+        cutoff = ref_now - timedelta(days=self._settings.report_retention_days)
+        removed = 0
+        for item in self.list_reports(limit=5000):
+            if item.created_at < cutoff:
+                self.delete_report(item.report_id)
+                removed += 1
+        return removed
 
     def get_or_export_markdown(self, report_id: str) -> Path:
         """Return cached Markdown path without creating duplicate files."""
@@ -166,6 +256,25 @@ class ReportService:
         return {key: val for key, val in sections.items() if val} or {"Analysis": text.strip()}
 
     @staticmethod
+    def extract_structured_sections(sections: dict[str, str]) -> StructuredSections:
+        """Map ONLY sections actually present in parsed output without inventing anything."""
+        normalized = {key.strip().lower(): val for key, val in sections.items()}
+
+        def pick(*aliases: str) -> str | None:
+            for alias in aliases:
+                if alias in normalized and normalized[alias].strip():
+                    return normalized[alias]
+            return None
+
+        return StructuredSections(
+            findings=pick("findings", "observations"),
+            impression=pick("impression", "impressions", "conclusion", "conclusions", "assessment"),
+            differential_diagnosis=pick("differential diagnosis", "differential"),
+            limitations=pick("limitations", "limitation"),
+            recommendations=pick("recommendations", "recommendation", "plan"),
+        )
+
+    @staticmethod
     def detect_truncation(text: str, finish_reason: str) -> tuple[bool, list[str]]:
         """Detect whether generation ended prematurely due to token limit or incomplete text."""
         warnings: list[str] = []
@@ -194,7 +303,9 @@ class ReportService:
         backend_used: BackendType,
         analysis_type: AnalysisType,
         query: str,
+        clinical_context: ClinicalContext | None,
         image_metadata: ImageMetadata,
+        comparison_metadata: ComparisonMetadata | None,
         sections: dict[str, str],
         raw_text: str,
         truncated: bool,
@@ -203,6 +314,17 @@ class ReportService:
     ) -> str:
         """Render canonical Markdown report."""
         title = f"{analysis_type.value.replace('_', ' ').title()} Analysis Report"
+        image_desc = (
+            f"{image_metadata.filename} ({image_metadata.format}, "
+            f"{image_metadata.width}x{image_metadata.height})"
+        )
+        if comparison_metadata is not None:
+            pri = comparison_metadata.prior_image
+            image_desc = (
+                f"Current: {image_desc} | Prior: {pri.filename} ({pri.format}, "
+                f"{pri.width}x{pri.height})"
+            )
+
         lines = [
             f"# {title}",
             "",
@@ -211,8 +333,7 @@ class ReportService:
             f"| **Report ID** | `{report_id}` |",
             f"| **Timestamp (UTC)** | {created_at.strftime('%Y-%m-%d %H:%M:%S UTC')} |",
             f"| **Backend / Model** | `{backend_used.value}` / `{model_id}` |",
-            f"| **Image** | {image_metadata.filename} ({image_metadata.format}, "
-            f"{image_metadata.width}x{image_metadata.height}) |",
+            f"| **Image** | {image_desc} |",
             f"| **Analysis Type** | {analysis_type.value.replace('_', ' ').title()} |",
             f"| **Truncated** | {'Yes' if truncated else 'No'} |",
             "",
@@ -221,6 +342,20 @@ class ReportService:
             f"> {query}",
             "",
         ]
+
+        if clinical_context is not None and clinical_context.has_any():
+            lines.extend(["## Clinical Context (Optional)", ""])
+            if clinical_context.age is not None:
+                lines.append(f"- **Age:** {clinical_context.age}")
+            if clinical_context.sex is not None:
+                lines.append(f"- **Sex:** {clinical_context.sex}")
+            if clinical_context.symptoms:
+                lines.append(f"- **Symptoms:** {clinical_context.symptoms}")
+            if clinical_context.clinical_history:
+                lines.append(f"- **Clinical History:** {clinical_context.clinical_history}")
+            if clinical_context.examination_notes:
+                lines.append(f"- **Examination Notes:** {clinical_context.examination_notes}")
+            lines.append("")
 
         if warnings:
             lines.append("## Warnings")
@@ -246,9 +381,7 @@ class ReportService:
         for heading, content in report.sections.items():
             all_text_parts.extend([heading, content])
 
-        needs_unicode_font = any(
-            ord(ch) > 255 for part in all_text_parts for ch in part
-        )
+        needs_unicode_font = any(ord(ch) > 255 for part in all_text_parts for ch in part)
         if font_path is None and needs_unicode_font:
             raise PdfExportError(
                 "Cannot export PDF containing Arabic or non-Latin-1 Unicode text because no "
@@ -296,6 +429,11 @@ class ReportService:
             f"Image: {report.image_metadata.filename} ({report.image_metadata.format}, "
             f"{report.image_metadata.width}x{report.image_metadata.height})",
         ]
+        if report.comparison_metadata is not None:
+            pri = report.comparison_metadata.prior_image
+            meta_lines.append(
+                f"Prior Image: {pri.filename} ({pri.format}, {pri.width}x{pri.height})"
+            )
         write_block("\n".join(meta_lines), size=9)
         pdf.ln(4)
 
@@ -316,7 +454,7 @@ class ReportService:
         pdf.ln(4)
         write_block(f"DISCLAIMER: {report.disclaimer}", size=8)
         pdf.output(str(output_path))
-        logger.info("Exported PDF report to %s", output_path)
+        logger.info("Exported PDF report for '%s'", report.report_id)
 
     def _resolve_unicode_font(self) -> Path | None:
         if self._settings.pdf_font_path is not None:

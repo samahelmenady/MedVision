@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PIL import Image
 
-from aethra.schemas.analysis import BackendHealth
+from aethra.schemas.analysis import BackendHealth, ClinicalContext, ImageMetadata
+from aethra.schemas.chat import ChatTurn
 from aethra.schemas.common import AnalysisType, BackendType
 
 
@@ -23,6 +24,40 @@ class InferenceRequest:
     temperature: float
     top_p: float
     do_sample: bool
+    clinical_context: ClinicalContext | None = None
+
+
+@dataclass(frozen=True)
+class ComparisonInferenceRequest:
+    """Normalized two-image comparison inference request passed to any backend."""
+
+    current_image: Image.Image
+    prior_image: Image.Image
+    current_metadata: ImageMetadata
+    prior_metadata: ImageMetadata
+    system_prompt: str
+    user_query: str
+    max_new_tokens: int
+    temperature: float
+    top_p: float
+    do_sample: bool
+    clinical_context: ClinicalContext | None = None
+
+
+@dataclass(frozen=True)
+class ChatInferenceRequest:
+    """Model-agnostic follow-up chat request scoped to a single report."""
+
+    report_id: str
+    analysis_type: AnalysisType
+    report_summary_context: str
+    image_metadata: ImageMetadata
+    history: tuple[ChatTurn, ...] = field(default_factory=tuple)
+    user_message: str = ""
+    system_prompt: str = ""
+    max_new_tokens: int = 512
+    temperature: float = 0.2
+    top_p: float = 0.9
 
 
 @dataclass(frozen=True)
@@ -59,4 +94,12 @@ class InferenceBackend(ABC):
 
     @abstractmethod
     def generate(self, request: InferenceRequest) -> InferenceResult:
-        """Run multimodal generation for the provided image and prompts."""
+        """Run multimodal generation for the provided single image and prompts."""
+
+    @abstractmethod
+    def generate_comparison(self, request: ComparisonInferenceRequest) -> InferenceResult:
+        """Run two-image comparison generation for current and prior images."""
+
+    @abstractmethod
+    def generate_chat(self, request: ChatInferenceRequest) -> InferenceResult:
+        """Run report-scoped follow-up chat generation."""

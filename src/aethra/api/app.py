@@ -14,6 +14,7 @@ from aethra.core.config import AethraSettings, get_settings
 from aethra.core.exceptions import AethraError
 from aethra.core.logging import configure_logging, get_logger
 from aethra.schemas.common import ErrorDetail, ErrorResponse
+from aethra.services.chat_service import ChatService
 from aethra.services.image_service import ImageService
 from aethra.services.pipeline import AnalysisPipeline
 from aethra.services.prompt_service import PromptService
@@ -42,6 +43,13 @@ def create_app(
         backend=active_backend,
         report_service=report_service,
     )
+    chat_service = ChatService(
+        settings=cfg,
+        report_service=report_service,
+        prompt_service=prompt_service,
+        backend=active_backend,
+        inference_lock=pipeline.inference_lock,
+    )
 
     app = FastAPI(
         title=cfg.app_name,
@@ -59,12 +67,13 @@ def create_app(
     app.state.backend = active_backend
     app.state.report_service = report_service
     app.state.pipeline = pipeline
+    app.state.chat_service = chat_service
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Accept"],
     )
 

@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+import logging
+
+import numpy as np
 import pytest
 
 from aethra.backends.mock import MockBackend
 from aethra.backends.registry import create_backend
 from aethra.core.exceptions import (
     BackendUnavailableError,
+    ImageProcessingError,
     InferenceExecutionError,
     ValidationError,
 )
+from aethra.schemas.analysis import ClinicalContext
 from aethra.schemas.common import AnalysisType, BackendType
 from aethra.services.image_service import ImageService
 from aethra.services.pipeline import AnalysisPipeline
 from aethra.services.prompt_service import PromptService
 from aethra.services.report_service import ReportService
-from tests.conftest import make_png_bytes
+from tests.conftest import make_png_bytes, make_synthetic_dicom_bytes
 
 
 def _build_pipeline(tmp_settings, backend=None) -> AnalysisPipeline:
@@ -83,3 +88,68 @@ def test_phase3_backend_placeholders_fail_safely(tmp_settings) -> None:
         assert backend.health().ready is False
         with pytest.raises(BackendUnavailableError):
             backend.generate(None)
+
+
+def test_pipeline_passes_clinical_context_without_logging_sensitive_text(
+    tmp_settings, caplog
+) -> None:
+    pipeline = _build_pipeline(tmp_settings)
+    context = ClinicalContext(
+        age=42,
+        sex="female",
+        symptoms="SYNTHETIC_COUGH_MARKER",
+        clinical_history="SYNTHETIC_HISTORY_MARKER",
+        examination_notes="PA upright synthetic phantom",
+    )
+
+    with caplog.at_level(logging.INFO):
+        result = pipeline.run(
+            image_bytes=make_png_bytes(48, 36),
+            filename="synthetic_ctx.png",
+            query="Evaluate synthetic study with context",
+            analysis_type=AnalysisType.GENERAL,
+            clinical_context=context,
+        )
+
+    assert result.clinical_context is not None
+    assert result.clinical_context.age == 42
+    assert result.clinical_context.sex == "female"
+    assert "42" in result.markdown
+    assert "SYNTHETIC_COUGH_MARKER" not in caplog.text
+    assert "SYNTHETIC_HISTORY_MARKER" not in caplog.text
+
+
+def test_pipeline_run_comparison_two_images_and_technical_safety(tmp_settings) -> None:
+    pipeline = _build_pipeline(tmp_settings)
+    current_png = make_png_bytes(64, 48)
+    prior_dcm = make_synthetic_dicom_bytes(
+        np.full((32, 32), 100, dtype=np.uint16),
+        photometric="MONOCHROME1",
+    )
+
+    result = pipeline.run_comparison(
+        current_bytes=current_png,
+        current_filename="current.png",
+        prior_bytes=prior_dcm,
+        prior_filename="prior.dcm",
+        query="Compare technical properties across two synthetic inputs",
+    )
+
+    assert result.backend_used == BackendType.MOCK
+    assert result.analysis_type == AnalysisType.COMPARISON
+    assert result.comparison_metadata is not None
+    assert result.comparison_metadata.current_image.filename == "current.png"
+    assert result.comparison_metadata.prior_image.filename == "prior.dcm"
+    assert result.comparison_metadata.prior_image.monochrome1_inverted is True
+    assert result.comparison_metadata.technical_differences
+    assert result.structured_sections.limitations is not None
+    assert "non-diagnostic" in result.raw_text.lower() or "placeholder" in result.raw_text.lower()
+
+    with pytest.raises(ImageProcessingError):
+        pipeline.run_comparison(
+            current_bytes=current_png,
+            current_filename="current.png",
+            prior_bytes=b"not-valid-image",
+            prior_filename="corrupt.png",
+            query="Should fail on bad second image",
+        )

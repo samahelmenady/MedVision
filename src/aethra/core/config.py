@@ -29,7 +29,7 @@ class AethraSettings(BaseSettings):
 
     # Application
     app_name: str = "AETHRA API"
-    app_version: str = "0.2.0"
+    app_version: str = "0.5.0"
     api_prefix: str = "/api/v1"
     api_host: str = "127.0.0.1"
     api_port: int = 8000
@@ -63,8 +63,11 @@ class AethraSettings(BaseSettings):
     max_image_dimension: int = Field(default=2048, ge=128, le=8192)
     min_image_dimension: int = Field(default=10, ge=1, le=256)
 
-    # Report storage & PDF rendering
+    # Report storage, retention & PDF rendering
     report_dir: Path = Field(default_factory=lambda: PROJECT_ROOT / "data" / "reports")
+    report_retention_days: int = Field(default=30, ge=1, le=365)
+    max_stored_reports: int = Field(default=100, ge=1, le=5000)
+    local_storage_only: bool = True
     pdf_font_path: Path | None = None
     medical_disclaimer: str = DEFAULT_MEDICAL_DISCLAIMER
 

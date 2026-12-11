@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from aethra.core.exceptions import PdfExportError, ReportNotFoundError, ValidationError
-from aethra.schemas.analysis import ImageMetadata
+from aethra.schemas.analysis import ComparisonMetadata, ImageMetadata
 from aethra.schemas.common import AnalysisType, BackendType
 from aethra.services import report_service as report_service_module
 from aethra.services.report_service import ReportService
@@ -125,3 +127,71 @@ def test_arabic_pdf_export_fails_explicitly_when_unicode_font_missing(
 
     with pytest.raises(PdfExportError, match="Unicode TTF font"):
         svc.get_or_export_pdf(stored.report_id)
+
+
+def test_structured_sections_never_invent_missing_fields(tmp_settings) -> None:
+    svc = ReportService(tmp_settings)
+    stored = svc.create_and_save(
+        analysis_id="analysis-partial",
+        raw_text=(
+            "FINDINGS:\nSynthetic opacity check.\n\n"
+            "LIMITATIONS:\nMockBackend output is deterministic and non-diagnostic."
+        ),
+        query="Partial output test",
+        analysis_type=AnalysisType.FINDINGS,
+        backend_used=BackendType.MOCK,
+        model_id="mock-model",
+        image_metadata=_sample_meta(),
+    )
+
+    assert stored.structured_sections.findings == "Synthetic opacity check."
+    assert stored.structured_sections.limitations is not None
+    # Absent headings MUST stay None — never fabricated
+    assert stored.structured_sections.impression is None
+    assert stored.structured_sections.differential_diagnosis is None
+    assert stored.structured_sections.recommendations is None
+
+
+def test_report_history_list_delete_and_retention_cleanup(tmp_settings) -> None:
+    svc = ReportService(tmp_settings)
+    first = svc.create_and_save(
+        analysis_id="a1",
+        raw_text="FINDINGS:\nFirst report.\nIMPRESSION:\nNormal synthetic check.",
+        query="First query",
+        analysis_type=AnalysisType.GENERAL,
+        backend_used=BackendType.MOCK,
+        model_id="mock-model",
+        image_metadata=_sample_meta(),
+    )
+    second = svc.create_and_save(
+        analysis_id="a2",
+        raw_text="COMPARISON:\nTechnical comparison only.",
+        query="Compare studies",
+        analysis_type=AnalysisType.COMPARISON,
+        backend_used=BackendType.MOCK,
+        model_id="mock-model",
+        image_metadata=_sample_meta(),
+        comparison_metadata=ComparisonMetadata(
+            current_image=_sample_meta(),
+            prior_image=_sample_meta(),
+            technical_differences={"dimensions": "Match (32x24 px)."},
+        ),
+    )
+
+    listed = svc.list_reports()
+    assert [item.report_id for item in listed] == [second.report_id, first.report_id]
+    assert listed[0].is_comparison is True
+    assert listed[1].is_comparison is False
+
+    svc.delete_report(first.report_id)
+    assert [item.report_id for item in svc.list_reports()] == [second.report_id]
+    with pytest.raises(ReportNotFoundError):
+        svc.get_report(first.report_id)
+    with pytest.raises(ReportNotFoundError):
+        svc.delete_report(first.report_id)
+
+    # Retention cleanup removes second report when simulated clock moves past retention_days
+    future_now = datetime.now(UTC) + timedelta(days=tmp_settings.report_retention_days + 1)
+    removed_count = svc.cleanup_expired_reports(now=future_now)
+    assert removed_count == 1
+    assert svc.list_reports() == []

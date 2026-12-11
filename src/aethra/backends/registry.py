@@ -37,7 +37,19 @@ class TransformersBackend(InferenceBackend):
 
     def generate(self, request):  # noqa: ANN001, ANN201
         raise BackendUnavailableError(
-            "TransformersBackend is not enabled in Phase 2. Use INFERENCE_BACKEND=mock.",
+            "TransformersBackend is not enabled. Use INFERENCE_BACKEND=mock.",
+            details={"backend": self.backend_type.value},
+        )
+
+    def generate_comparison(self, request):  # noqa: ANN001, ANN201
+        raise BackendUnavailableError(
+            "TransformersBackend comparison is not enabled. Use INFERENCE_BACKEND=mock.",
+            details={"backend": self.backend_type.value},
+        )
+
+    def generate_chat(self, request):  # noqa: ANN001, ANN201
+        raise BackendUnavailableError(
+            "TransformersBackend chat is not enabled. Use INFERENCE_BACKEND=mock.",
             details={"backend": self.backend_type.value},
         )
 
@@ -70,7 +82,19 @@ class LlamaCppBackend(InferenceBackend):
 
     def generate(self, request):  # noqa: ANN001, ANN201
         raise BackendUnavailableError(
-            "LlamaCppBackend is not implemented in Phase 2. Use INFERENCE_BACKEND=mock.",
+            "LlamaCppBackend is not implemented yet. Use INFERENCE_BACKEND=mock.",
+            details={"backend": self.backend_type.value, "server_url": self._server_url},
+        )
+
+    def generate_comparison(self, request):  # noqa: ANN001, ANN201
+        raise BackendUnavailableError(
+            "LlamaCppBackend comparison is not implemented yet. Use INFERENCE_BACKEND=mock.",
+            details={"backend": self.backend_type.value, "server_url": self._server_url},
+        )
+
+    def generate_chat(self, request):  # noqa: ANN001, ANN201
+        raise BackendUnavailableError(
+            "LlamaCppBackend chat is not implemented yet. Use INFERENCE_BACKEND=mock.",
             details={"backend": self.backend_type.value, "server_url": self._server_url},
         )
 
