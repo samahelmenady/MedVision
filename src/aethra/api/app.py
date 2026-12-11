@@ -15,10 +15,10 @@ from aethra.core.exceptions import AethraError
 from aethra.core.logging import configure_logging, get_logger
 from aethra.schemas.common import ErrorDetail, ErrorResponse
 from aethra.services.chat_service import ChatService
-from aethra.services.image_service import ImageService
+from aethra.services.imaging import ImageService
 from aethra.services.pipeline import AnalysisPipeline
 from aethra.services.prompt_service import PromptService
-from aethra.services.report_service import ReportService
+from aethra.services.reporting import ReportService
 
 logger = get_logger(__name__)
 

@@ -24,9 +24,9 @@ from aethra.schemas.analysis import (
     ImageMetadata,
 )
 from aethra.schemas.common import AnalysisType
-from aethra.services.image_service import ImageService
+from aethra.services.imaging import ImageService
 from aethra.services.prompt_service import PromptService
-from aethra.services.report_service import ReportService
+from aethra.services.reporting import ReportService
 
 logger = get_logger(__name__)
 

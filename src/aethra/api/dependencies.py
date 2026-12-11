@@ -8,7 +8,7 @@ from aethra.backends.base import InferenceBackend
 from aethra.core.config import AethraSettings
 from aethra.services.chat_service import ChatService
 from aethra.services.pipeline import AnalysisPipeline
-from aethra.services.report_service import ReportService
+from aethra.services.reporting import ReportService
 
 
 def get_app_settings(request: Request) -> AethraSettings:

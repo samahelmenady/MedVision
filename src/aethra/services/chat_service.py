@@ -20,7 +20,7 @@ from aethra.core.exceptions import (
 from aethra.core.logging import get_logger
 from aethra.schemas.chat import ChatHistoryResponse, ChatMessageResponse, ChatTurn
 from aethra.services.prompt_service import PromptService
-from aethra.services.report_service import ReportService
+from aethra.services.reporting import ReportService
 
 logger = get_logger(__name__)
 _CHAT_LIST_ADAPTER = TypeAdapter(list[ChatTurn])

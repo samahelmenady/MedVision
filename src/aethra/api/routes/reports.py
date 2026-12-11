@@ -15,7 +15,7 @@ from aethra.schemas.report import (
     ReportDetailResponse,
     ReportListResponse,
 )
-from aethra.services.report_service import ReportService
+from aethra.services.reporting import ReportService
 
 router = APIRouter()
 

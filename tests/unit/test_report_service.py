@@ -9,8 +9,8 @@ import pytest
 from aethra.core.exceptions import PdfExportError, ReportNotFoundError, ValidationError
 from aethra.schemas.analysis import ComparisonMetadata, ImageMetadata
 from aethra.schemas.common import AnalysisType, BackendType
-from aethra.services import report_service as report_service_module
-from aethra.services.report_service import ReportService
+from aethra.services.reporting import ReportService
+from aethra.services.reporting import pdf_exporter as pdf_exporter_module
 
 
 def _sample_meta() -> ImageMetadata:
@@ -112,7 +112,7 @@ def test_report_lookup_rejects_missing_and_traversal_ids(tmp_settings) -> None:
 def test_arabic_pdf_export_fails_explicitly_when_unicode_font_missing(
     tmp_settings, monkeypatch
 ) -> None:
-    monkeypatch.setattr(report_service_module, "_FONT_SEARCH_CANDIDATES", ())
+    monkeypatch.setattr(pdf_exporter_module, "_FONT_SEARCH_CANDIDATES", ())
     svc = ReportService(tmp_settings)
 
     stored = svc.create_and_save(
