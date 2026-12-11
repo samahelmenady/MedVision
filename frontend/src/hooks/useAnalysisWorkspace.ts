@@ -1,31 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getModeOption } from "../constants/analysisModes";
+import { useImageSlots } from "./useImageSlots";
+import { useReportChat } from "./useReportChat";
+import { useReportHistory } from "./useReportHistory";
 import {
   ApiClientError,
-  deleteReport as apiDeleteReport,
   downloadReportExport,
   fetchReport,
-  fetchReportChat,
-  fetchReports,
-  sendReportChat,
   submitAnalysis,
   submitComparison,
 } from "../services/apiClient";
 import type {
   AnalysisResult,
   AnalysisType,
-  ChatTurn,
   ClinicalContext,
   ExportFormat,
-  LoadedImageFile,
   ReportSummary,
   StoredReport,
+  WorkspaceStatus,
 } from "../types/api";
-import { validateMedicalUpload } from "../utils/fileValidation";
-import { dataUrlToFile, type SyntheticSampleSpec } from "../utils/syntheticSamples";
+import { copyTextToClipboard, triggerBlobDownload } from "../utils/reportExport";
 
-export type WorkspaceStatus = "idle" | "running" | "done" | "error";
+export type { WorkspaceStatus };
 
 const EMPTY_CLINICAL_CONTEXT: ClinicalContext = {
   age: null,
@@ -36,8 +33,6 @@ const EMPTY_CLINICAL_CONTEXT: ClinicalContext = {
 };
 
 export function useAnalysisWorkspace() {
-  const [loadedImage, setLoadedImage] = useState<LoadedImageFile | null>(null);
-  const [priorImage, setPriorImage] = useState<LoadedImageFile | null>(null);
   const [analysisType, setAnalysisType] = useState<AnalysisType>("general");
   const [query, setQuery] = useState<string>(getModeOption("general").defaultQuery);
   const [queryEdited, setQueryEdited] = useState<boolean>(false);
@@ -49,24 +44,9 @@ export function useAnalysisWorkspace() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [report, setReport] = useState<AnalysisResult | StoredReport | null>(null);
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
-
-  // Persistent report history from FastAPI
-  const [history, setHistory] = useState<ReportSummary[]>([]);
-  const [historyLoading, setHistoryLoading] = useState<boolean>(false);
-  const [retentionNotice, setRetentionNotice] = useState<string>(
-    "Local storage only (no authentication)."
-  );
-
-  // Follow-up chat strictly scoped to active report_id
-  const [chatMessages, setChatMessages] = useState<ChatTurn[]>([]);
-  const [chatLoading, setChatLoading] = useState<boolean>(false);
-  const [chatError, setChatError] = useState<string | null>(null);
-
   const [toast, setToast] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
-  const currentUrlRef = useRef<string | null>(null);
-  const priorUrlRef = useRef<string | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -78,47 +58,54 @@ export function useAnalysisWorkspace() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const refreshHistory = useCallback(async () => {
-    setHistoryLoading(true);
-    try {
-      const res = await fetchReports();
-      setHistory(res.items);
-      setRetentionNotice(res.retention_notice);
-    } catch {
-      // Keep quiet if backend is offline; header already indicates API offline
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshHistory();
-  }, [refreshHistory]);
-
   useEffect(() => {
     return () => {
-      if (currentUrlRef.current) URL.revokeObjectURL(currentUrlRef.current);
-      if (priorUrlRef.current) URL.revokeObjectURL(priorUrlRef.current);
       abortRef.current?.abort();
     };
   }, []);
 
-  const revokeSlotUrl = (slot: "current" | "prior") => {
-    if (slot === "current" && currentUrlRef.current) {
-      URL.revokeObjectURL(currentUrlRef.current);
-      currentUrlRef.current = null;
-    }
-    if (slot === "prior" && priorUrlRef.current) {
-      URL.revokeObjectURL(priorUrlRef.current);
-      priorUrlRef.current = null;
-    }
-  };
+  const { history, historyLoading, retentionNotice, refreshHistory, removeHistoryReport } =
+    useReportHistory();
+  const {
+    chatMessages,
+    chatLoading,
+    chatError,
+    resetChatState,
+    hydrateChatForReport,
+    bindReportChat,
+    sendFollowUpMessage: dispatchFollowUp,
+  } = useReportChat();
 
-  const resetChatState = useCallback(() => {
-    setChatMessages([]);
-    setChatError(null);
-    setChatLoading(false);
-  }, []);
+  const {
+    loadedImage,
+    priorImage,
+    loadFile,
+    loadPriorFile,
+    loadSyntheticSample,
+    swapComparisonImages,
+    removeImage,
+    removePriorImage,
+    clearImageSlots,
+  } = useImageSlots({
+    onBeforeSlotChange: () => {
+      setErrorMessage(null);
+      setReport(null);
+      setStatus("idle");
+      resetChatState();
+    },
+    onValidationError: (message) => {
+      setErrorMessage(message);
+      showToast(message);
+    },
+    onSlotCleared: () => {
+      abortRef.current?.abort();
+      setReport(null);
+      setErrorMessage(null);
+      setStatus("idle");
+      setStatusText("");
+      resetChatState();
+    },
+  });
 
   const selectAnalysisType = useCallback(
     (mode: AnalysisType) => {
@@ -141,163 +128,13 @@ export function useAnalysisWorkspace() {
     setQueryEdited(false);
   }, [analysisType]);
 
-  const loadFileIntoSlot = useCallback(
-    (file: File, slot: "current" | "prior") => {
-      const check = validateMedicalUpload(file);
-      if (!check.valid) {
-        setErrorMessage(check.error);
-        showToast(check.error);
-        return;
-      }
-
-      setErrorMessage(null);
-      setReport(null);
-      setStatus("idle");
-      resetChatState();
-
-      const assignSlot = (nextImage: LoadedImageFile) => {
-        if (slot === "current") setLoadedImage(nextImage);
-        else setPriorImage(nextImage);
-      };
-
-      if (check.isDicom) {
-        revokeSlotUrl(slot);
-        assignSlot({
-          file,
-          name: file.name,
-          sizeBytes: file.size,
-          extension: check.ext,
-          isDicom: true,
-          previewUrl: null,
-          naturalWidth: null,
-          naturalHeight: null,
-        });
-        return;
-      }
-
-      const objectUrl = URL.createObjectURL(file);
-      const probe = new Image();
-      probe.onload = () => {
-        revokeSlotUrl(slot);
-        if (slot === "current") currentUrlRef.current = objectUrl;
-        else priorUrlRef.current = objectUrl;
-
-        assignSlot({
-          file,
-          name: file.name,
-          sizeBytes: file.size,
-          extension: check.ext,
-          isDicom: false,
-          previewUrl: objectUrl,
-          naturalWidth: probe.naturalWidth,
-          naturalHeight: probe.naturalHeight,
-        });
-      };
-      probe.onerror = () => {
-        URL.revokeObjectURL(objectUrl);
-        const msg = `Browser could not decode "${file.name}" as a valid JPEG/PNG image.`;
-        setErrorMessage(msg);
-        showToast(msg);
-      };
-      probe.src = objectUrl;
-    },
-    [resetChatState, showToast]
-  );
-
-  const loadFile = useCallback(
-    (file: File) => loadFileIntoSlot(file, "current"),
-    [loadFileIntoSlot]
-  );
-
-  const loadPriorFile = useCallback(
-    (file: File) => loadFileIntoSlot(file, "prior"),
-    [loadFileIntoSlot]
-  );
-
-  const loadSyntheticSample = useCallback(
-    async (spec: SyntheticSampleSpec, dataUrl: string, slot: "current" | "prior" = "current") => {
-      if (!dataUrl) return;
-      try {
-        const file = await dataUrlToFile(dataUrl, spec.filename);
-        revokeSlotUrl(slot);
-        const objectUrl = URL.createObjectURL(file);
-        if (slot === "current") currentUrlRef.current = objectUrl;
-        else priorUrlRef.current = objectUrl;
-
-        setErrorMessage(null);
-        setReport(null);
-        setStatus("idle");
-        resetChatState();
-
-        const loaded: LoadedImageFile = {
-          file,
-          name: spec.filename,
-          sizeBytes: file.size,
-          extension: ".jpg",
-          isDicom: false,
-          previewUrl: objectUrl,
-          naturalWidth: 600,
-          naturalHeight: 700,
-          isSyntheticSample: true,
-        };
-        if (slot === "current") setLoadedImage(loaded);
-        else setPriorImage(loaded);
-      } catch {
-        setErrorMessage("Failed to prepare synthetic sample image.");
-      }
-    },
-    [resetChatState]
-  );
-
-  const swapComparisonImages = useCallback(() => {
-    const tempImg = loadedImage;
-    const tempUrl = currentUrlRef.current;
-    currentUrlRef.current = priorUrlRef.current;
-    priorUrlRef.current = tempUrl;
-    setLoadedImage(priorImage);
-    setPriorImage(tempImg);
-    setReport(null);
-    resetChatState();
-  }, [loadedImage, priorImage, resetChatState]);
-
-  const removeImage = useCallback(() => {
-    abortRef.current?.abort();
-    revokeSlotUrl("current");
-    setLoadedImage(null);
-    setReport(null);
-    setErrorMessage(null);
-    setStatus("idle");
-    setStatusText("");
-    resetChatState();
-  }, [resetChatState]);
-
-  const removePriorImage = useCallback(() => {
-    abortRef.current?.abort();
-    revokeSlotUrl("prior");
-    setPriorImage(null);
-    setReport(null);
-    setErrorMessage(null);
-    setStatus("idle");
-    setStatusText("");
-    resetChatState();
-  }, [resetChatState]);
-
   const clearAll = useCallback(() => {
-    abortRef.current?.abort();
-    revokeSlotUrl("current");
-    revokeSlotUrl("prior");
-    setLoadedImage(null);
-    setPriorImage(null);
+    clearImageSlots();
     setAnalysisType("general");
     setQuery(getModeOption("general").defaultQuery);
     setQueryEdited(false);
     setClinicalContext(EMPTY_CLINICAL_CONTEXT);
-    setReport(null);
-    setErrorMessage(null);
-    setStatus("idle");
-    setStatusText("");
-    resetChatState();
-  }, [resetChatState]);
+  }, [clearImageSlots]);
 
   const runAnalysis = useCallback(async () => {
     const isTwoImageMode = analysisType === "comparison";
@@ -350,6 +187,7 @@ export function useAnalysisWorkspace() {
             });
 
       setReport(result);
+      bindReportChat(result.report_id, []);
       setStatus("done");
       setStatusText("");
       await refreshHistory();
@@ -372,12 +210,13 @@ export function useAnalysisWorkspace() {
     }
   }, [
     analysisType,
+    bindReportChat,
+    clinicalContext,
     loadedImage,
     priorImage,
     query,
-    clinicalContext,
-    resetChatState,
     refreshHistory,
+    resetChatState,
     showToast,
   ]);
 
@@ -388,9 +227,9 @@ export function useAnalysisWorkspace() {
       setErrorMessage(null);
       resetChatState();
       try {
-        const [detail, chat] = await Promise.all([
+        const [detail] = await Promise.all([
           fetchReport(item.report_id),
-          fetchReportChat(item.report_id),
+          hydrateChatForReport(item.report_id),
         ]);
         setReport(detail.report);
         setAnalysisType(detail.report.analysis_type);
@@ -402,7 +241,6 @@ export function useAnalysisWorkspace() {
             ...detail.report.clinical_context,
           });
         }
-        setChatMessages(chat.messages);
         setStatus("done");
         setStatusText("");
       } catch (err: unknown) {
@@ -412,14 +250,13 @@ export function useAnalysisWorkspace() {
         setStatusText("");
       }
     },
-    [resetChatState]
+    [hydrateChatForReport, resetChatState]
   );
 
   const deleteSavedReport = useCallback(
     async (reportId: string) => {
       try {
-        await apiDeleteReport(reportId);
-        setHistory((prev) => prev.filter((item) => item.report_id !== reportId));
+        await removeHistoryReport(reportId);
         if (report?.report_id === reportId) {
           setReport(null);
           setStatus("idle");
@@ -432,32 +269,12 @@ export function useAnalysisWorkspace() {
         showToast(msg);
       }
     },
-    [report?.report_id, resetChatState, showToast]
+    [removeHistoryReport, report?.report_id, resetChatState, showToast]
   );
 
   const sendFollowUpMessage = useCallback(
-    async (message: string) => {
-      if (!report) return;
-      const cleaned = message.trim();
-      if (!cleaned) return;
-      setChatLoading(true);
-      setChatError(null);
-      try {
-        const res = await sendReportChat(report.report_id, cleaned);
-        setChatMessages(res.messages);
-      } catch (err: unknown) {
-        const msg =
-          err instanceof ApiClientError
-            ? `${err.message} (${err.code})`
-            : err instanceof Error
-              ? err.message
-              : "Failed to send follow-up question.";
-        setChatError(msg);
-      } finally {
-        setChatLoading(false);
-      }
-    },
-    [report]
+    async (message: string) => dispatchFollowUp(report?.report_id, message),
+    [dispatchFollowUp, report?.report_id]
   );
 
   const exportReport = useCallback(
@@ -466,14 +283,7 @@ export function useAnalysisWorkspace() {
       setExportingFormat(format);
       try {
         const { blob, filename } = await downloadReportExport(report.report_id, format);
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = filename;
-        document.body.appendChild(anchor);
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(url);
+        triggerBlobDownload(blob, filename);
         showToast(format === "pdf" ? "PDF exported" : "Markdown exported");
       } catch (err: unknown) {
         const msg =
@@ -489,12 +299,8 @@ export function useAnalysisWorkspace() {
 
   const copyMarkdown = useCallback(async () => {
     if (!report) return;
-    try {
-      await navigator.clipboard.writeText(report.markdown);
-      showToast("Markdown report copied");
-    } catch {
-      showToast("Clipboard permission blocked by browser");
-    }
+    const copied = await copyTextToClipboard(report.markdown);
+    showToast(copied ? "Markdown report copied" : "Clipboard permission blocked by browser");
   }, [report, showToast]);
 
   return {

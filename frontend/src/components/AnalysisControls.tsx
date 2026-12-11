@@ -2,8 +2,7 @@ import { useState } from "react";
 import { ChevronDown, Info, RotateCcw, Sparkles } from "lucide-react";
 
 import { ANALYSIS_MODE_OPTIONS, getModeOption } from "../constants/analysisModes";
-import type { WorkspaceStatus } from "../hooks/useAnalysisWorkspace";
-import type { AnalysisType, ClinicalContext, ClinicalSex } from "../types/api";
+import type { AnalysisType, ClinicalContext, ClinicalSex, WorkspaceStatus } from "../types/api";
 
 interface AnalysisControlsProps {
   analysisType: AnalysisType;

@@ -10,6 +10,8 @@ export type BackendType = "mock" | "transformers" | "llamacpp_server";
 
 export type ExportFormat = "md" | "pdf";
 
+export type WorkspaceStatus = "idle" | "running" | "done" | "error";
+
 export type ClinicalSex = "female" | "male" | "other" | "unspecified";
 
 export interface ErrorDetail {

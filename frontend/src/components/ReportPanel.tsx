@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Copy, Download, FileText, ShieldAlert } from "lucide-react";
 
-import type { WorkspaceStatus } from "../hooks/useAnalysisWorkspace";
-import type { AnalysisResult, ChatTurn, ExportFormat, StoredReport } from "../types/api";
+import type {
+  AnalysisResult,
+  ChatTurn,
+  ExportFormat,
+  StoredReport,
+  WorkspaceStatus,
+} from "../types/api";
 import { FollowUpChat } from "./FollowUpChat";
 
 interface ReportPanelProps {
