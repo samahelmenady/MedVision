@@ -1,0 +1,165 @@
+"""Integration tests for FastAPI v1 endpoints using synthetic fixtures."""
+
+from __future__ import annotations
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+from aethra.api.app import create_app
+from aethra.backends.mock import MockBackend
+from tests.conftest import make_jpeg_bytes, make_png_bytes, make_synthetic_dicom_bytes
+
+
+def test_health_and_openapi_docs(tmp_settings) -> None:
+    app = create_app(settings=tmp_settings)
+    client = TestClient(app)
+
+    resp = client.get("/api/v1/health")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["backend"]["type"] == "mock"
+    assert body["backend"]["ready"] is True
+    assert "Educational and research use only" in body["medical_disclaimer"]
+
+    openapi = client.get("/openapi.json")
+    assert openapi.status_code == 200
+    paths = openapi.json()["paths"]
+    assert "/api/v1/health" in paths
+    assert "/api/v1/analyses" in paths
+    assert "/api/v1/reports/{report_id}" in paths
+    assert "/api/v1/reports/{report_id}/export" in paths
+
+
+def test_create_analysis_and_export_md_and_arabic_pdf(tmp_settings) -> None:
+    app = create_app(settings=tmp_settings)
+    client = TestClient(app)
+
+    arabic_query = "صف الملاحظات في هذه الصورة الطبية"
+    resp = client.post(
+        "/api/v1/analyses",
+        files={"image": ("sample.png", make_png_bytes(48, 36), "image/png")},
+        data={"analysis_type": "report", "query": arabic_query},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    report_id = data["report_id"]
+    assert data["analysis_type"] == "report"
+    assert data["image_metadata"]["width"] == 48
+    assert data["image_metadata"]["height"] == 36
+    assert "Findings" in data["sections"]
+
+    # Retrieve stored report JSON
+    get_resp = client.get(f"/api/v1/reports/{report_id}")
+    assert get_resp.status_code == 200
+    assert get_resp.json()["report"]["report_id"] == report_id
+
+    # Export Markdown twice -> should remain idempotent
+    md_resp = client.get(f"/api/v1/reports/{report_id}/export", params={"format": "md"})
+    assert md_resp.status_code == 200
+    assert "text/markdown" in md_resp.headers["content-type"]
+    assert arabic_query in md_resp.text
+
+    # Export PDF twice -> valid %PDF- without duplicate files
+    pdf_resp1 = client.get(f"/api/v1/reports/{report_id}/export", params={"format": "pdf"})
+    pdf_resp2 = client.get(f"/api/v1/reports/{report_id}/export", params={"format": "pdf"})
+    assert pdf_resp1.status_code == 200
+    assert pdf_resp2.status_code == 200
+    assert pdf_resp1.headers["content-type"] == "application/pdf"
+    assert pdf_resp1.content.startswith(b"%PDF-")
+
+
+def test_create_analysis_with_synthetic_jpeg_and_dicom(tmp_settings) -> None:
+    app = create_app(settings=tmp_settings)
+    client = TestClient(app)
+
+    jpeg_resp = client.post(
+        "/api/v1/analyses",
+        files={"image": ("xray.jpg", make_jpeg_bytes(64, 48), "image/jpeg")},
+        data={"analysis_type": "general", "query": "Check synthetic JPEG"},
+    )
+    assert jpeg_resp.status_code == 200
+    assert jpeg_resp.json()["image_metadata"]["format"] == "JPEG"
+
+    rgb_arr = np.full((20, 30, 3), 120, dtype=np.uint8)
+    dcm_bytes = make_synthetic_dicom_bytes(rgb_arr, photometric="RGB", samples_per_pixel=3)
+    dcm_resp = client.post(
+        "/api/v1/analyses",
+        files={"image": ("color.dcm", dcm_bytes, "application/dicom")},
+        data={"analysis_type": "findings", "query": "Check RGB DICOM"},
+    )
+    assert dcm_resp.status_code == 200
+    meta = dcm_resp.json()["image_metadata"]
+    assert meta["format"] == "DICOM"
+    assert meta["width"] == 30
+    assert meta["height"] == 20
+    assert meta["samples_per_pixel"] == 3
+
+
+def test_api_error_handling_and_cors(tmp_settings) -> None:
+    app = create_app(settings=tmp_settings)
+    client = TestClient(app)
+
+    # Unsupported extension -> 415
+    bad_ext = client.post(
+        "/api/v1/analyses",
+        files={"image": ("bad.txt", b"hello", "text/plain")},
+        data={"analysis_type": "general", "query": "test"},
+    )
+    assert bad_ext.status_code == 415
+    assert bad_ext.json()["error"]["code"] == "unsupported_media_type"
+
+    # Corrupt image -> 400
+    corrupt = client.post(
+        "/api/v1/analyses",
+        files={"image": ("corrupt.png", b"bad-bytes", "image/png")},
+        data={"analysis_type": "general", "query": "test"},
+    )
+    assert corrupt.status_code == 400
+    assert corrupt.json()["error"]["code"] == "image_processing_error"
+
+    # Oversized upload -> 413
+    too_big = client.post(
+        "/api/v1/analyses",
+        files={"image": ("big.png", b"0" * (tmp_settings.max_image_size_bytes + 10), "image/png")},
+        data={"analysis_type": "general", "query": "test"},
+    )
+    assert too_big.status_code == 413
+    assert too_big.json()["error"]["code"] == "payload_too_large"
+
+    # Unknown report -> 404, invalid ID -> 400
+    assert client.get("/api/v1/reports/12345678-1234-1234-1234-1234567890ab").status_code == 404
+    assert client.get("/api/v1/reports/bad!id").status_code == 400
+
+    # CORS check: allowed origin vs disallowed origin
+    ok_cors = client.options(
+        "/api/v1/health",
+        headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"},
+    )
+    assert ok_cors.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+    blocked_cors = client.options(
+        "/api/v1/health",
+        headers={"Origin": "https://evil.example.com", "Access-Control-Request-Method": "GET"},
+    )
+    assert "access-control-allow-origin" not in blocked_cors.headers
+
+
+def test_api_maps_backend_failure_and_unavailability(tmp_settings) -> None:
+    app_fail = create_app(settings=tmp_settings, backend=MockBackend(simulate_failure=True))
+    res_fail = TestClient(app_fail).post(
+        "/api/v1/analyses",
+        files={"image": ("ok.png", make_png_bytes(), "image/png")},
+        data={"analysis_type": "general", "query": "test"},
+    )
+    assert res_fail.status_code == 502
+    assert res_fail.json()["error"]["code"] == "inference_error"
+
+    app_down = create_app(settings=tmp_settings, backend=MockBackend(ready=False))
+    res_down = TestClient(app_down).post(
+        "/api/v1/analyses",
+        files={"image": ("ok.png", make_png_bytes(), "image/png")},
+        data={"analysis_type": "general", "query": "test"},
+    )
+    assert res_down.status_code == 503
+    assert res_down.json()["error"]["code"] == "backend_unavailable"

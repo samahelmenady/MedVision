@@ -1,0 +1,107 @@
+"""FastAPI application factory and centralized error handling."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from aethra.api.routes import router
+from aethra.backends.base import InferenceBackend
+from aethra.backends.registry import create_backend
+from aethra.core.config import AethraSettings, get_settings
+from aethra.core.exceptions import AethraError
+from aethra.core.logging import configure_logging, get_logger
+from aethra.schemas.common import ErrorDetail, ErrorResponse
+from aethra.services.image_service import ImageService
+from aethra.services.pipeline import AnalysisPipeline
+from aethra.services.prompt_service import PromptService
+from aethra.services.report_service import ReportService
+
+logger = get_logger(__name__)
+
+
+def create_app(
+    *,
+    settings: AethraSettings | None = None,
+    backend: InferenceBackend | None = None,
+) -> FastAPI:
+    """Build and configure the FastAPI application with explicit dependencies."""
+    cfg = settings or get_settings()
+    configure_logging(cfg.log_level)
+
+    active_backend = backend or create_backend(cfg)
+    image_service = ImageService(cfg)
+    prompt_service = PromptService()
+    report_service = ReportService(cfg)
+    pipeline = AnalysisPipeline(
+        settings=cfg,
+        image_service=image_service,
+        prompt_service=prompt_service,
+        backend=active_backend,
+        report_service=report_service,
+    )
+
+    app = FastAPI(
+        title=cfg.app_name,
+        version=cfg.app_version,
+        description=(
+            "AETHRA Multimodal Medical Image Analysis API. "
+            "For educational and research use only — NOT for clinical diagnosis."
+        ),
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+    )
+
+    app.state.settings = cfg
+    app.state.backend = active_backend
+    app.state.report_service = report_service
+    app.state.pipeline = pipeline
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
+    )
+
+    @app.exception_handler(AethraError)
+    async def handle_aethra_error(_request: Request, exc: AethraError) -> JSONResponse:
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code=exc.error_code,
+                message=exc.message,
+                details=exc.details,
+            )
+        )
+        return JSONResponse(status_code=exc.status_code, content=payload.model_dump())
+
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(
+        _request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code="request_validation_error",
+                message="Invalid request payload or parameters.",
+                details={"errors": exc.errors()},
+            )
+        )
+        return JSONResponse(status_code=422, content=payload.model_dump())
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled server exception: %s", exc)
+        payload = ErrorResponse(
+            error=ErrorDetail(
+                code="internal_server_error",
+                message="An unexpected internal error occurred.",
+            )
+        )
+        return JSONResponse(status_code=500, content=payload.model_dump())
+
+    app.include_router(router, prefix=cfg.api_prefix)
+    return app
