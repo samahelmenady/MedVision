@@ -12,8 +12,9 @@
 
 ## Demo
 
-<!-- DEMO VIDEO HERE -->
-<!-- SCREENSHOTS HERE -->
+
+https://github.com/user-attachments/assets/5a906a57-157e-47f6-b6be-8bbf79d33846
+
 
 ---
 
