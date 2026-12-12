@@ -1,0 +1,320 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --mv-ivory: #F8F7F4;
+  --mv-white: #FFFFFF;
+  --mv-mauve: #B6A1AE;
+  --mv-lavender: #EDE4EB;
+  --mv-plum: #523048;
+  --mv-plum-deep: #68445d;
+  --mv-rose: #D8C4CF;
+  --mv-charcoal: #1C191B;
+  --mv-muted: #6D676E;
+  --mv-line: #E6DFE3;
+  --mv-film: #141113;
+
+  --mv-space-1: 4px;
+  --mv-space-2: 8px;
+  --mv-space-3: 12px;
+  --mv-space-4: 16px;
+  --mv-space-6: 24px;
+  --mv-space-8: 32px;
+  --mv-space-12: 48px;
+  --mv-space-16: 64px;
+
+  --mv-radius-shell: 20px;
+  --mv-radius-card: 16px;
+  --mv-radius-control: 12px;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: Manrope, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    background-color: var(--mv-ivory);
+    color: var(--mv-charcoal);
+    overflow-x: hidden;
+  }
+
+  body {
+    margin: 0;
+    font: 15px/1.65 Manrope, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    background-color: var(--mv-ivory);
+    color: var(--mv-charcoal);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: Newsreader, Georgia, serif;
+    font-weight: 300;
+    line-height: 1.08;
+    letter-spacing: -0.018em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--mv-plum);
+    outline-offset: 3px;
+  }
+}
+
+.medvision-mesh-bg {
+  background-color: var(--mv-ivory);
+  background-image:
+    radial-gradient(62% 48% at 14% 8%, rgba(237, 228, 235, 0.85) 0%, rgba(237, 228, 235, 0) 70%),
+    radial-gradient(50% 44% at 86% 18%, rgba(216, 196, 207, 0.42) 0%, rgba(216, 196, 207, 0) 68%),
+    radial-gradient(55% 42% at 50% 62%, rgba(255, 255, 255, 0.85) 0%, rgba(248, 247, 244, 0) 75%);
+}
+
+.medvision-workspace-bg {
+  background-color: #f8f5f6;
+  background-image:
+    radial-gradient(900px 600px at 0% 0%, #ead9e5 0%, transparent 70%),
+    radial-gradient(800px 600px at 100% 100%, #e4dbe8 0%, transparent 70%);
+  background-attachment: fixed;
+}
+
+.medvision-band-gradient {
+  background: linear-gradient(
+    180deg,
+    rgba(248, 247, 244, 0) 0%,
+    rgba(237, 228, 235, 0.72) 18%,
+    rgba(237, 228, 235, 0.88) 52%,
+    rgba(237, 228, 235, 0.7) 82%,
+    rgba(248, 247, 244, 0) 100%
+  );
+}
+
+.medvision-title-gradient {
+  color: var(--mv-plum);
+  background: linear-gradient(135deg, #492D40 0%, #744A66 55%, #492D40 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.medvision-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.medvision-scroll::-webkit-scrollbar-thumb {
+  background: rgba(182, 161, 174, 0.5);
+  border-radius: 9999px;
+}
+
+.medvision-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(73, 45, 64, 0.45);
+}
+
+.medvision-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.medvision-viewer {
+  background-color: var(--mv-film);
+  background-image:
+    radial-gradient(circle at 50% 44%, rgba(73, 45, 64, 0.24) 0%, rgba(20, 17, 19, 0.92) 62%, #141113 100%);
+}
+
+.medvision-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #523048;
+  background: linear-gradient(135deg, #523048 0%, #68445d 100%);
+  color: #ffffff;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.25;
+  box-shadow: 0 8px 22px -10px rgba(82, 48, 72, 0.45);
+  transition:
+    background 0.22s ease,
+    box-shadow 0.22s ease,
+    transform 0.18s ease,
+    opacity 0.2s ease;
+}
+
+.medvision-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #43263b 0%, #523048 100%);
+  box-shadow: 0 12px 26px -10px rgba(82, 48, 72, 0.55);
+  transform: translateY(-1px);
+}
+
+.medvision-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.medvision-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.medvision-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid rgba(182, 161, 174, 0.72);
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--mv-plum);
+  padding: 8px 16px;
+  border-radius: 9999px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.25;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.18s ease,
+    opacity 0.2s ease;
+}
+
+.medvision-btn-ghost:hover:not(:disabled) {
+  background: var(--mv-lavender);
+  border-color: var(--mv-mauve);
+}
+
+.medvision-btn-ghost:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.medvision-btn-ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.medvision-view-in {
+  animation: viewIn 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.medvision-orb-float {
+  animation: orbFloat 7s ease-in-out infinite;
+}
+
+.medvision-ring-spin {
+  animation: ringRotate 42s linear infinite;
+}
+
+.medvision-stack {
+  opacity: 0.38;
+  transform-style: preserve-3d;
+  transform: rotateX(58deg) rotateZ(-28deg);
+  transition: transform 0.6s ease;
+  animation: drift 14s ease-in-out infinite alternate;
+}
+
+.medvision-hero-frame:hover .medvision-stack {
+  transform: rotateX(52deg) rotateZ(-18deg);
+}
+
+.medvision-mark {
+  mix-blend-mode: multiply;
+}
+
+.medvision-hero-bg {
+  background-color: var(--mv-ivory);
+  background-image:
+    radial-gradient(58% 52% at 12% 10%, rgba(237, 228, 235, 0.72) 0%, rgba(248, 247, 244, 0) 70%),
+    radial-gradient(54% 62% at 86% 36%, rgba(216, 196, 207, 0.48) 0%, rgba(237, 228, 235, 0.18) 48%, rgba(248, 247, 244, 0) 76%),
+    radial-gradient(46% 42% at 72% 88%, rgba(237, 228, 235, 0.78) 0%, rgba(248, 247, 244, 0) 72%);
+}
+
+.medvision-project-blend {
+  -webkit-mask-image: radial-gradient(
+    ellipse 76% 74% at 52% 50%,
+    rgba(0, 0, 0, 1) 58%,
+    rgba(0, 0, 0, 0.85) 72%,
+    rgba(0, 0, 0, 0.35) 86%,
+    rgba(0, 0, 0, 0) 99%
+  );
+  mask-image: radial-gradient(
+    ellipse 76% 74% at 52% 50%,
+    rgba(0, 0, 0, 1) 58%,
+    rgba(0, 0, 0, 0.85) 72%,
+    rgba(0, 0, 0, 0.35) 86%,
+    rgba(0, 0, 0, 0) 99%
+  );
+}
+
+.medvision-scan {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--mv-lavender);
+  overflow: hidden;
+  position: relative;
+}
+
+.medvision-scan::after {
+  content: "";
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #B6A1AE 0%, #492D40 50%, #D8C4CF 100%);
+  animation: scan 1.4s ease-in-out infinite;
+}
+
+@keyframes orbFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes ringRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: rotateX(54deg) rotateZ(-10deg);
+  }
+}
+
+@keyframes viewIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(280%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

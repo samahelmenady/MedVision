@@ -28,15 +28,20 @@ ENV/
 # ===========================
 # Runtime Data
 # ===========================
+data/
+data/logs/
 data/uploads/
 data/reports/
 
 # ===========================
-# Model Cache
+# Model Cache & Weights
 # ===========================
 *.bin
 *.safetensors
 *.gguf
+*.pt
+*.pth
+*.onnx
 .cache/
 huggingface/
 
@@ -68,11 +73,11 @@ docker-compose.override.yml
 htmlcov/
 
 # ===========================
-# Frontend (Phase 4+)
+# Frontend (apps/web/)
 # ===========================
 node_modules/
-frontend/dist/
-frontend/.vite/
+apps/web/dist/
+apps/web/.vite/
 
 # ===========================
 # Local Archive & Private Docs (Slice 6+)

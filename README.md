@@ -1,96 +1,132 @@
-# MedVision — Multimodal Medical Image Analysis Platform
+# MedVision
 
-**MedVision** is a modular medical image analysis workspace built with **FastAPI (Python 3.11)** and **React + TypeScript + Vite + Tailwind CSS**.
+**Multimodal medical image analysis workspace powered by MedGemma and `llama.cpp`, built with FastAPI and React.**
 
-> **Medical & Safety Disclaimer:** MedVision is strictly for **educational and research purposes only**. It is **not clinically validated** and must **never** be used for clinical diagnosis, treatment decisions, or with identifiable patient data (PHI).
-
----
-
-## Current Project & Model Status
-
-- **Active Backend Mode (`MockBackend`):** The FastAPI service currently runs on `MockBackend`, producing **deterministic, non-diagnostic placeholder outputs** and technical image metadata comparisons for development and testing.
-- **MedGemma & `llama.cpp` Status:** Real `google/medgemma-4b-it` inference is **not yet connected** to the `medvision` FastAPI backend, and `llama.cpp` runtime integration (Phase 3) is currently deferred due to local hardware constraints.
-- **Project Lineage:** Originally evolved from an earlier Gradio prototype (*MedRAX*, archived locally outside version control under `archive/medrax-v1/` and excluded from Git) and previously scaffolded under the working codename *AETHRA* before unifying under **MedVision**.
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
+![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
+![MedGemma 4B](https://img.shields.io/badge/Model-MedGemma--4B--IT%20(Q4__K__M)-523048)
 
 ---
 
-## Architecture Overview
+## Demo
 
-```text
-MedVision/
-├── src/medvision/               # FastAPI Backend & Domain Services (Python 3.11)
-│   ├── main.py                  # Uvicorn ASGI entrypoint (medvision.api.app:create_app)
-│   ├── core/                    # MedVisionSettings (MEDVISION_* + legacy env aliases), logging, exceptions
-│   ├── schemas/                 # Pydantic v2 contracts (analysis, report, chat, common)
-│   ├── backends/                # InferenceBackend abstraction + MockBackend + Phase 3 placeholders
-│   ├── services/
-│   │   ├── imaging/             # JPEG/PNG validation + DICOM LUT/Windowing/MONOCHROME1/RGB decoding
-│   │   ├── reporting/           # Parsing, Markdown renderer, Arabic/Unicode fpdf2 exporter, local persistence
-│   │   ├── prompt_service.py    # Mode-specific non-diagnostic prompts + ClinicalContext builder
-│   │   ├── chat_service.py      # Report-scoped follow-up chat persistence
-│   │   └── pipeline.py          # Single-image analysis & two-image comparison orchestration
-│   └── api/routes/              # Modular v1 routers (/health, /analyses, /comparisons, /reports, /chat)
-├── frontend/                    # React + TypeScript + Vite + Tailwind Feature-Based UI
-│   ├── public/                  # Optimized MedVision logo & favicon
-│   └── src/
-│       ├── components/          # Shared app shell (Header, SettingsModal, Toast)
-│       ├── features/            # Feature modules: viewer/, analysis/, report/, chat/, history/
-│       ├── services/apiClient.ts
-│       └── types/api.ts
-├── tests/                       # Synthetic-fixture pytest unit & FastAPI integration suite
-├── eval/                        # Placeholder for Phase 6 model evaluation
-├── pyproject.toml               # Python package & pytest/Ruff configuration
-└── .env.example                 # Sanitized environment configuration template
+<!-- DEMO VIDEO HERE -->
+<!-- SCREENSHOTS HERE -->
+
+---
+
+## Overview
+
+Reviewing radiographs and DICOM studies alongside clinical notes requires switching between viewers, drafting structured observations, and formatting reports manually. MedVision unifies medical image viewing, mode-specific multimodal prompting, and structured report generation in a single local-first workspace. It decodes JPEG, PNG, and DICOM studies, runs inference against a local `llama.cpp` multimodal server (`google/medgemma-4b-it`), and presents findings in an exportable report with a report-scoped follow-up chat.
+
+---
+
+## Key Features
+
+- **Six Clinical Analysis Modes:** General Analysis, Detailed Findings, Differential Diagnosis, Radiology Report, Comparative Analysis (single or Current vs. Prior), and Patient-Friendly Explanation.
+- **Medical Image & DICOM Processing:** Validates and decodes JPEG, PNG, and DICOM files (`pydicom`), handling modality LUT rescaling, windowing, and `MONOCHROME1` polarity inversion.
+- **Multimodal Inference (`llama.cpp` + `MockBackend`):** Connects to a local `llama-server` via HTTP for `MedGemma-4B-IT` inference, with a deterministic `MockBackend` for offline UI and API testing.
+- **Structured Report Viewer & Export:** Renders parsed sections with formatted Markdown, zoomable PDF-style preview, full-document modal, local history (30-day retention), and Markdown/PDF export (`fpdf2` + `uharfbuzz`).
+- **Report-Scoped Follow-Up Chat:** Answers follow-up questions strictly grounded in the active report context and processed image metadata.
+
+---
+
+## LLM Pipeline
+
+MedVision wraps `google/medgemma-4b-it` (quantized `Q4_K_M` GGUF weights paired with an `F16` multimodal projector `mmproj`) served over `llama-server`. Each request passes through image validation and decoding, mode-specific system prompt selection (with non-diagnostic safety guardrails), optional non-identifying clinical context injection, serialized inference (`threading.Lock`), and section parsing into Markdown and PDF-ready structures.
+
+```mermaid
+flowchart LR
+    A["Image Upload (JPEG / PNG / DICOM)"] --> B["ImageService (Decode, LUT / Windowing)"]
+    B --> C["PromptService (6 Mode Prompts + Clinical Context)"]
+    C --> D["LlamaCppBackend (HTTP to llama-server)"]
+    D --> E["MedGemma-4B-IT (GGUF Q4_K_M + mmproj F16)"]
+    E --> F["ReportService (Section Parser & Local Store)"]
+    F --> G["Document Viewer / PDF & MD Export / Follow-up Chat"]
 ```
 
 ---
 
-## Implemented FastAPI Endpoints (`/api/v1`)
+## Tech Stack
 
-- `GET /api/v1/health` — Service status, active inference backend readiness, retention policy, and disclaimer.
-- `POST /api/v1/analyses` — Upload `JPEG`, `PNG`, or `DICOM` with `analysis_type` (`general`, `findings`, `differential`, `report`, `comparison`, `patient_friendly`), `query`, and optional `clinical_context`.
-- `POST /api/v1/comparisons` — Side-by-side two-image upload (`current_image` + `prior_image`) with technical metadata comparison.
-- `GET /api/v1/reports` & `GET /api/v1/reports/{report_id}` — List and retrieve locally persisted reports.
-- `DELETE /api/v1/reports/{report_id}` — Permanently delete a report bundle and its associated chat history.
-- `GET /api/v1/reports/{report_id}/export?format=md|pdf` — Export Markdown or Arabic/Unicode-capable PDF without duplicate artifacts.
-- `GET` / `POST /api/v1/reports/{report_id}/chat` — Strictly report-scoped follow-up conversation.
+| Layer | Technologies |
+| --- | --- |
+| **Model & Inference** | `google/medgemma-4b-it` (`Q4_K_M` GGUF + `F16` mmproj), `llama.cpp` (`llama-server`) |
+| **Backend API** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, `httpx` |
+| **Imaging & Export** | `pydicom`, Pillow, NumPy, `fpdf2`, `uharfbuzz` |
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons |
+| **Testing & Linting** | `pytest`, `ruff`, Vitest, React Testing Library |
 
 ---
 
-## Running Locally (Development)
+## Getting Started
 
-### 1. Backend (FastAPI with `MockBackend`)
+### Prerequisites
+- **Python 3.11+**
+- **Node.js 18+** and `npm`
+- **`llama.cpp` (`llama-server`)** compiled with CPU or Vulkan support *(only required for live model inference; `MockBackend` runs without it)*
 
+### 1. Model Weights
+Download the `google/medgemma-4b-it` GGUF model (`Q4_K_M`) and multimodal projector (`mmproj` `F16`) and place them in a local `models/` directory:
+- `models/medgemma-4b-it_Q4_K_M.gguf`
+- `models/mmproj-medgemma-4b-it-F16.gguf`
+
+> **TODO:** Add the exact Hugging Face repository link and checksums for the quantized GGUF and `mmproj` files.
+
+### 2. Configure Environment
+Copy the sanitized environment template and adjust values as needed:
 ```powershell
-$env:PYTHONPATH = "src"
-$env:MEDVISION_INFERENCE_BACKEND = "mock"
-.venv311\Scripts\python.exe -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000
+Copy-Item .env.example .env
 ```
 
-Interactive OpenAPI docs: `http://127.0.0.1:8000/docs`
+### 3. Start `llama-server` (for real model inference)
+Use the included PowerShell launcher (CPU or Vulkan):
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/start_llamacpp_server.ps1 -Runtime cpu -ModelPath <path-to-model.gguf> -MmprojPath <path-to-mmproj.gguf>
+```
 
-### 2. Frontend (React + Vite)
+### 4. Start the Backend (FastAPI)
+```powershell
+pip install --no-deps -e apps/api
+$env:PYTHONPATH = "apps/api/src"
+$env:MEDVISION_INFERENCE_BACKEND = "llamacpp_server"   # or "mock" for offline demo
+python -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000
+```
 
+### 5. Start the Frontend (React + Vite)
 ```bash
-cd frontend
+cd apps/web
 npm install
 npm run dev
 ```
-
 Open `http://127.0.0.1:5173` (Vite proxies `/api` requests to `http://127.0.0.1:8000`).
 
 ---
 
-## Automated Verification
+## Project Structure
 
-```powershell
-# Backend tests & linter
-.venv311\Scripts\pytest.exe -v
-.venv311\Scripts\ruff.exe check src tests
-
-# Frontend typecheck, unit/integration tests & build
-cd frontend
-npm run typecheck
-npm test
-npm run build
+```text
+├── apps/
+│   ├── api/                 # FastAPI backend, DICOM/image decoding, prompts, reporting
+│   └── web/                 # React + TypeScript + Vite + Tailwind workspace
+├── scripts/                 # Local llama-server launch script
+├── tests/                   # Backend pytest unit and FastAPI integration suite
+├── evaluation/              # Placeholder for future model evaluation scripts
+└── assets/                  # Project branding assets
 ```
+
+---
+
+## Limitations & Disclaimer
+
+- **Educational & Research Use Only:** MedVision is a research prototype and is **not** clinically validated. It is **not** a medical diagnostic tool and must never be used for clinical diagnosis, treatment decisions, or with identifiable patient data (PHI).
+- **Human Review Required:** All AI-generated observations and structured reports must be reviewed by a qualified healthcare professional.
+- **No Formal Evaluation Yet:** `evaluation/` is currently empty; quantitative clinical accuracy benchmarks and fine-tuning have not been conducted. *(TODO: Add evaluation protocol and benchmark results.)*
+
+---
+
+## Team
+
+- **TODO:** Add team member names, roles, and GitHub/LinkedIn links.

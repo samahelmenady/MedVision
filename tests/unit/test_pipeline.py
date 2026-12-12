@@ -82,7 +82,13 @@ def test_pipeline_validation_truncation_and_error_paths(tmp_settings) -> None:
 
 def test_phase3_backend_placeholders_fail_safely(tmp_settings) -> None:
     for backend_name in ("transformers", "llamacpp_server"):
-        cfg = tmp_settings.model_copy(update={"inference_backend": backend_name})
+        cfg = tmp_settings.model_copy(
+            update={
+                "inference_backend": backend_name,
+                "llamacpp_server_url": "http://127.0.0.1:59999",
+                "llamacpp_health_timeout_seconds": 0.5,
+            }
+        )
         backend = create_backend(cfg)
         assert backend.is_ready() is False
         assert backend.health().ready is False

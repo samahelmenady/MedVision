@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from medvision.core.config import AethraSettings, MedVisionSettings
+from medvision.core.config import PROJECT_ROOT, AethraSettings, MedVisionSettings
 
 
 def test_medvision_settings_defaults_and_env_prefix_compatibility(monkeypatch, tmp_path) -> None:
+    assert (PROJECT_ROOT / "apps" / "api" / "pyproject.toml").is_file()
+    assert (PROJECT_ROOT / ".env.example").is_file()
     defaults = MedVisionSettings(_env_file=None)
     assert defaults.app_name == "MedVision API"
     assert AethraSettings is MedVisionSettings
