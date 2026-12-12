@@ -128,6 +128,11 @@ Open `http://127.0.0.1:5173` (Vite proxies `/api` requests to `http://127.0.0.1:
 
 ---
 
-## Team
+## Author
 
-- **TODO:** Add team member names, roles, and GitHub/LinkedIn links.
+**Samah Elmenady** | Generative AI Engineer
+
+[GitHub](https://github.com/samahelmenady) |
+[LinkedIn](https://linkedin.com/in/samah-elmenady) |
+[Portfolio](https://samahelmenady.vercel.app) |
+[Email](mailto:samahelmenady@gmail.com)
