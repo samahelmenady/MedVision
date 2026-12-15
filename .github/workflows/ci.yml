@@ -39,6 +39,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core
+          mkdir -p assets/fonts
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf assets/fonts/DejaVuSans.ttf
 
       - name: Install Unicode fonts (Windows)
         if: runner.os == 'Windows'
@@ -111,6 +113,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core
+          mkdir -p assets/fonts
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf assets/fonts/DejaVuSans.ttf
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
