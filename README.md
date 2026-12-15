@@ -9,11 +9,18 @@
 
 > **Research & educational prototype.** Not a medical device and not intended for clinical decisions or identifiable patient data.
 
-![MedVision workspace](assets/project.png)
+<img width="1917" height="912" alt="Screenshot 2026-12-12 233525" src="https://github.com/user-attachments/assets/cfcb4f6c-af8d-4ef6-9c51-2d7945e1dd07" />
+
 
 ## Demo
 
 [Video Walkthrough](https://drive.google.com/file/d/1wZ_mN5mTFtqnQhOQed2ctmem3v2IO1fR/view?usp=sharing)
+
+
+
+https://github.com/user-attachments/assets/676c6c5c-74b3-4d76-8358-f83cf0420836
+
+
 
 ## Overview
 
