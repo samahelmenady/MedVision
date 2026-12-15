@@ -1,0 +1,51 @@
+name: medvision
+
+# Local-first Compose stack defaulting to the offline mock backend (no model weights required).
+# Publish only on host loopback (127.0.0.1); API has no authentication and stays internal.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      MEDVISION_INFERENCE_BACKEND: ${MEDVISION_INFERENCE_BACKEND:-mock}
+      MEDVISION_MODEL_ID: ${MEDVISION_MODEL_ID:-google/medgemma-4b-it}
+      MEDVISION_CORS_ORIGINS: ${MEDVISION_CORS_ORIGINS:-["http://127.0.0.1:8080","http://localhost:8080"]}
+      MEDVISION_REPORT_DIR: /app/data/reports
+      MEDVISION_REPORT_RETENTION_DAYS: ${MEDVISION_REPORT_RETENTION_DAYS:-30}
+      MEDVISION_MAX_STORED_REPORTS: ${MEDVISION_MAX_STORED_REPORTS:-100}
+      MEDVISION_AUTO_CLEANUP_REPORTS: ${MEDVISION_AUTO_CLEANUP_REPORTS:-false}
+      MEDVISION_LOCAL_STORAGE_ONLY: "true"
+      MEDVISION_LOG_LEVEL: ${MEDVISION_LOG_LEVEL:-INFO}
+      # For an optional external llama-server running on the host (never exposed publicly):
+      # MEDVISION_LLAMACPP_SERVER_URL: ${MEDVISION_LLAMACPP_SERVER_URL:-http://host.docker.internal:8081}
+    # Uncomment on Linux when connecting to an external host llama-server:
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+    expose:
+      - "8000"
+    volumes:
+      - medvision_reports:/app/data/reports
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: "2.0"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MEDVISION_WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: "1.0"
+
+volumes:
+  medvision_reports:

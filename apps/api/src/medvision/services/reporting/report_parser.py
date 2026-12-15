@@ -25,13 +25,22 @@ def parse_sections(text: str) -> dict[str, str]:
     current_header: str | None = None
     current_lines: list[str] = []
 
+    def _append_section(heading: str, lines: list[str]) -> None:
+        body = "\n".join(lines).strip()
+        if not body:
+            return
+        if heading in sections:
+            sections[heading] = f"{sections[heading]}\n\n{body}"
+        else:
+            sections[heading] = body
+
     for line in text.splitlines():
         match = _HEADING_PATTERN.match(line)
         if match:
             if current_header is not None:
-                sections[current_header] = "\n".join(current_lines).strip()
+                _append_section(current_header, current_lines)
             elif any(item.strip() for item in current_lines):
-                sections["Overview"] = "\n".join(current_lines).strip()
+                _append_section("Overview", current_lines)
 
             raw_heading = re.sub(r"\s+", " ", match.group(1)).strip().title()
             current_header = raw_heading
@@ -41,11 +50,11 @@ def parse_sections(text: str) -> dict[str, str]:
             current_lines.append(line)
 
     if current_header is not None:
-        sections[current_header] = "\n".join(current_lines).strip()
+        _append_section(current_header, current_lines)
     elif current_lines:
-        sections["Analysis"] = "\n".join(current_lines).strip()
+        _append_section("Analysis", current_lines)
 
-    return {key: val for key, val in sections.items() if val} or {"Analysis": text.strip()}
+    return sections or {"Analysis": text.strip()}
 
 
 def extract_structured_sections(sections: dict[str, str]) -> StructuredSections:

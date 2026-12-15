@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from weakref import WeakKeyDictionary
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from medvision.api.routes import router
+from medvision.api.uploads import RequestBodyLimitMiddleware
 from medvision.backends.base import InferenceBackend
 from medvision.backends.registry import create_backend
 from medvision.core.config import MedVisionSettings, get_settings
@@ -51,6 +57,22 @@ def create_app(
         inference_lock=pipeline.inference_lock,
     )
 
+    analysis_executor = ThreadPoolExecutor(
+        max_workers=cfg.max_concurrent_analyses,
+        thread_name_prefix="medvision-analysis",
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if cfg.auto_cleanup_reports:
+            removed = report_service.enforce_retention_policy()
+            if removed:
+                logger.info("Startup retention cleanup removed %d report(s).", removed)
+        try:
+            yield
+        finally:
+            analysis_executor.shutdown(wait=False, cancel_futures=True)
+
     app = FastAPI(
         title=cfg.app_name,
         version=cfg.app_version,
@@ -61,6 +83,7 @@ def create_app(
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=lifespan,
     )
 
     app.state.settings = cfg
@@ -68,7 +91,14 @@ def create_app(
     app.state.report_service = report_service
     app.state.pipeline = pipeline
     app.state.chat_service = chat_service
+    app.state.analysis_executor = analysis_executor
+    app.state.analysis_semaphores = WeakKeyDictionary()
 
+    app.add_middleware(
+        RequestBodyLimitMiddleware,
+        single_limit=cfg.max_single_request_bytes,
+        comparison_limit=cfg.max_comparison_request_bytes,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origins,
@@ -92,18 +122,22 @@ def create_app(
     async def handle_validation_error(
         _request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        sanitized = [
+            {"loc": err.get("loc"), "msg": err.get("msg"), "type": err.get("type")}
+            for err in exc.errors()
+        ]
         payload = ErrorResponse(
             error=ErrorDetail(
                 code="request_validation_error",
                 message="Invalid request payload or parameters.",
-                details={"errors": exc.errors()},
+                details={"errors": sanitized},
             )
         )
         return JSONResponse(status_code=422, content=payload.model_dump())
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled server exception: %s", exc)
+        logger.error("Unhandled server exception (type=%s)", type(exc).__name__)
         payload = ErrorResponse(
             error=ErrorDetail(
                 code="internal_server_error",

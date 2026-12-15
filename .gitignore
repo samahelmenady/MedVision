@@ -84,5 +84,6 @@ apps/web/.vite/
 # ===========================
 /archive/
 /reference/
+/docs/
 
 

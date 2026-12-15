@@ -14,17 +14,16 @@ Single-page editorial landing and medical image analysis workspace for **MedVisi
 Run from `apps/web/` (with the FastAPI backend listening on `http://127.0.0.1:8000` so Vite proxies `/api` requests):
 
 ```bash
-npm install
+npm ci
 npm run dev          # Vite dev server (default: http://127.0.0.1:5173)
 npm run typecheck    # TypeScript check (tsc --noEmit)
-npm test             # Unit & UI integration tests (vitest run)
+npm test -- --run    # Unit & UI integration tests (vitest run)
 npm run build        # Typecheck + production bundle -> apps/web/dist/
 ```
 
-To start the FastAPI backend in another terminal from the repository root:
+To start the FastAPI backend in another terminal from the repository root (after `python -m pip install -c apps/api/requirements.lock -e "apps/api[dev]"`):
 
 ```powershell
-$env:PYTHONPATH = "apps/api/src"
 $env:MEDVISION_INFERENCE_BACKEND = "mock"
 .venv311\Scripts\python.exe -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000
 ```

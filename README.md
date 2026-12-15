@@ -1,132 +1,212 @@
 # MedVision
 
-**Multimodal medical image analysis workspace powered by MedGemma and `llama.cpp`, built with FastAPI and React.**
+**Local-first multimodal medical image analysis, powered by a 4B-parameter vision-language model (MedGemma-4B-IT) running on-device via `llama.cpp`.**
 
-![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
-![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
-![MedGemma 4B](https://img.shields.io/badge/Model-MedGemma--4B--IT%20(Q4__K__M)-523048)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
+![Model](https://img.shields.io/badge/Model-MedGemma%204B%20(Q4__K__M)-523048)
 
----
+> **Research & educational prototype.** Not a medical device and not intended for clinical decisions or identifiable patient data.
+
+![MedVision workspace](assets/project.png)
 
 ## Demo
 
-<!-- DEMO VIDEO HERE -->
-<!-- SCREENSHOTS HERE -->
-
----
+[Video Walkthrough](https://drive.google.com/file/d/1wZ_mN5mTFtqnQhOQed2ctmem3v2IO1fR/view?usp=sharing)
 
 ## Overview
 
-Reviewing radiographs and DICOM studies alongside clinical notes requires switching between viewers, drafting structured observations, and formatting reports manually. MedVision unifies medical image viewing, mode-specific multimodal prompting, and structured report generation in a single local-first workspace. It decodes JPEG, PNG, and DICOM studies, runs inference against a local `llama.cpp` multimodal server (`google/medgemma-4b-it`), and presents findings in an exportable report with a report-scoped follow-up chat.
+MedVision brings medical image viewing, mode-specific multimodal prompting, structured reports, PDF/Markdown export, and report-scoped follow-up chat into one workspace.
 
----
+When configured with a local `llama-server`, inference runs entirely on-device without relying on cloud AI APIs.
 
-## Key Features
+## The Model: MedGemma 4B (Multimodal)
 
-- **Six Clinical Analysis Modes:** General Analysis, Detailed Findings, Differential Diagnosis, Radiology Report, Comparative Analysis (single or Current vs. Prior), and Patient-Friendly Explanation.
-- **Medical Image & DICOM Processing:** Validates and decodes JPEG, PNG, and DICOM files (`pydicom`), handling modality LUT rescaling, windowing, and `MONOCHROME1` polarity inversion.
-- **Multimodal Inference (`llama.cpp` + `MockBackend`):** Connects to a local `llama-server` via HTTP for `MedGemma-4B-IT` inference, with a deterministic `MockBackend` for offline UI and API testing.
-- **Structured Report Viewer & Export:** Renders parsed sections with formatted Markdown, zoomable PDF-style preview, full-document modal, local history (30-day retention), and Markdown/PDF export (`fpdf2` + `uharfbuzz`).
-- **Report-Scoped Follow-Up Chat:** Answers follow-up questions strictly grounded in the active report context and processed image metadata.
+MedVision uses **[`google/medgemma-4b-it`](https://huggingface.co/google/medgemma-4b-it)**, a 4-billion-parameter medical vision-language model served locally through `llama.cpp`.
 
----
+- **Quantized:** Q4_K_M (~2.5 GB) with an F16 vision projector (~0.85 GB), optimized for local inference on compatible hardware.
+- **Multimodal:** Processes medical images alongside textual clinical context.
+- **Local inference:** No external AI API is required when using a local model server.
+- **Mock backend:** Supports development and testing without loading model weights or performing real image understanding.
 
-## LLM Pipeline
+## Features
 
-MedVision wraps `google/medgemma-4b-it` (quantized `Q4_K_M` GGUF weights paired with an `F16` multimodal projector `mmproj`) served over `llama-server`. Each request passes through image validation and decoding, mode-specific system prompt selection (with non-diagnostic safety guardrails), optional non-identifying clinical context injection, serialized inference (`threading.Lock`), and section parsing into Markdown and PDF-ready structures.
+- **Six analysis modes:** General, Findings, Differential, Report, Comparison, and Patient-Friendly.
+- **Medical image processing:** JPEG, PNG, and DICOM support, including windowing, rescale, MONOCHROME1, selected YBR conversions, and first-frame extraction from multi-frame DICOM.
+- **Structured reports:** Markdown and Unicode/Arabic PDF export with compatible fonts.
+- **Interactive AI chat:** Report-scoped follow-up questions and contextual responses.
+- **Local report history:** Persistent reports with optional automatic cleanup.
+- **Resource management:** Bounded uploads, memory-aware image processing, and cancellation-safe inference scheduling.
+- **Pluggable backends:** Local `llamacpp_server` inference and an offline `mock` backend.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    A["Image Upload (JPEG / PNG / DICOM)"] --> B["ImageService (Decode, LUT / Windowing)"]
-    B --> C["PromptService (6 Mode Prompts + Clinical Context)"]
-    C --> D["LlamaCppBackend (HTTP to llama-server)"]
-    D --> E["MedGemma-4B-IT (GGUF Q4_K_M + mmproj F16)"]
-    E --> F["ReportService (Section Parser & Local Store)"]
-    F --> G["Document Viewer / PDF & MD Export / Follow-up Chat"]
+    U["Browser"] --> W["React + Vite UI"]
+    W -->|/api| API["FastAPI"]
+    API --> IMG["Image / DICOM Processing"]
+    IMG --> PRM["Prompt Service · 6 Modes"]
+    PRM --> INF["Inference Backend"]
+    INF -->|HTTP| LL["llama-server · MedGemma-4B-IT"]
+    INF --> RPT["Report Service"]
+    API --> CHAT["Follow-up Chat"]
+    RPT --> CHAT
+    RPT --> EXP["PDF / Markdown Export"]
+    RPT --> FS[("Local Storage")]
 ```
-
----
 
 ## Tech Stack
 
 | Layer | Technologies |
-| --- | --- |
-| **Model & Inference** | `google/medgemma-4b-it` (`Q4_K_M` GGUF + `F16` mmproj), `llama.cpp` (`llama-server`) |
-| **Backend API** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, `httpx` |
-| **Imaging & Export** | `pydicom`, Pillow, NumPy, `fpdf2`, `uharfbuzz` |
-| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Lucide Icons |
-| **Testing & Linting** | `pytest`, `ruff`, Vitest, React Testing Library |
+|---|---|
+| Model | MedGemma-4B-IT, GGUF Q4_K_M, F16 mmproj |
+| Inference | llama.cpp, llama-server |
+| Backend | Python, FastAPI, Pydantic v2, HTTPX |
+| Imaging & Export | pydicom, Pillow, NumPy, fpdf2 |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS |
+| Testing | Pytest, Ruff, Vitest |
+| Infrastructure | Docker Compose, Nginx, GitHub Actions |
 
----
+## Engineering Quality
 
-## Getting Started
+- **26 focused backend regression tests passed.**
+- **17 frontend tests passed.**
+- 24 synthetic software evaluation cases.
+- Successful Ruff, TypeScript, and frontend production build checks.
+- Zero reported npm vulnerabilities at the time of the final audit.
+- Cancellation-safe inference scheduling and bounded request processing.
+- Automated CI configuration for Windows and Linux.
+
+Evaluation focuses on software behavior rather than clinical accuracy.
+
+## Quick Start
 
 ### Prerequisites
-- **Python 3.11+**
-- **Node.js 18+** and `npm`
-- **`llama.cpp` (`llama-server`)** compiled with CPU or Vulkan support *(only required for live model inference; `MockBackend` runs without it)*
 
-### 1. Model Weights
-Download the `google/medgemma-4b-it` GGUF model (`Q4_K_M`) and multimodal projector (`mmproj` `F16`) and place them in a local `models/` directory:
-- `models/medgemma-4b-it_Q4_K_M.gguf`
-- `models/mmproj-medgemma-4b-it-F16.gguf`
+- Python 3.11
+- Node.js 24 and npm
+- Compatible `llama-server` build for real model inference
+- Sufficient available memory for the model and vision projector
 
-> **TODO:** Add the exact Hugging Face repository link and checksums for the quantized GGUF and `mmproj` files.
+### 1. Start the Model Server
 
-### 2. Configure Environment
-Copy the sanitized environment template and adjust values as needed:
-```powershell
-Copy-Item .env.example .env
+Place the compatible MedGemma GGUF and vision projector files inside `models/`.
+
+```bash
+llama-server -m models/medgemma-4b-it_Q4_K_M.gguf --mmproj models/mmproj-medgemma-4b-it-F16.gguf --host 127.0.0.1 --port 8081
 ```
 
-### 3. Start `llama-server` (for real model inference)
-Use the included PowerShell launcher (CPU or Vulkan):
+### 2. Start the API
+
+From the repository root.
+
+**Windows (PowerShell):**
+
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start_llamacpp_server.ps1 -Runtime cpu -ModelPath <path-to-model.gguf> -MmprojPath <path-to-mmproj.gguf>
+python -m venv .venv311
+.\.venv311\Scripts\Activate.ps1
+python -m pip install -c apps/api/requirements.lock -e "apps/api[dev]"
+
+$env:MEDVISION_INFERENCE_BACKEND = "llamacpp_server"
+
+python -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-### 4. Start the Backend (FastAPI)
-```powershell
-pip install --no-deps -e apps/api
-$env:PYTHONPATH = "apps/api/src"
-$env:MEDVISION_INFERENCE_BACKEND = "llamacpp_server"   # or "mock" for offline demo
-python -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000
+**Linux / macOS (bash):**
+
+```bash
+python -m venv .venv311
+source .venv311/bin/activate
+python -m pip install -c apps/api/requirements.lock -e "apps/api[dev]"
+
+export MEDVISION_INFERENCE_BACKEND=llamacpp_server
+
+python -m uvicorn medvision.api.app:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-### 5. Start the Frontend (React + Vite)
+### 3. Start the UI
+
+In a separate terminal:
+
 ```bash
 cd apps/web
-npm install
+npm ci
 npm run dev
 ```
-Open `http://127.0.0.1:5173` (Vite proxies `/api` requests to `http://127.0.0.1:8000`).
 
----
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173).
 
-## Project Structure
+### Mock Mode
 
-```text
-├── apps/
-│   ├── api/                 # FastAPI backend, DICOM/image decoding, prompts, reporting
-│   └── web/                 # React + TypeScript + Vite + Tailwind workspace
-├── scripts/                 # Local llama-server launch script
-├── tests/                   # Backend pytest unit and FastAPI integration suite
-├── evaluation/              # Placeholder for future model evaluation scripts
-└── assets/                  # Project branding assets
+To explore the application without model weights or llama.cpp, set the following environment variable before starting the API:
+
+```powershell
+$env:MEDVISION_INFERENCE_BACKEND = "mock"      # Windows (PowerShell)
 ```
 
----
+```bash
+export MEDVISION_INFERENCE_BACKEND=mock        # Linux / macOS
+```
 
-## Limitations & Disclaimer
+### Docker
 
-- **Educational & Research Use Only:** MedVision is a research prototype and is **not** clinically validated. It is **not** a medical diagnostic tool and must never be used for clinical diagnosis, treatment decisions, or with identifiable patient data (PHI).
-- **Human Review Required:** All AI-generated observations and structured reports must be reviewed by a qualified healthcare professional.
-- **No Formal Evaluation Yet:** `evaluation/` is currently empty; quantitative clinical accuracy benchmarks and fine-tuning have not been conducted. *(TODO: Add evaluation protocol and benchmark results.)*
+A Docker Compose configuration is provided for model-free development.
 
----
+```bash
+docker compose up --build
+```
 
-## Team
+## Model Details
 
-- **TODO:** Add team member names, roles, and GitHub/LinkedIn links.
+| Component | Format | Size |
+|---|---|---|
+| MedGemma-4B-IT | GGUF Q4_K_M | ~2.5 GB |
+| Vision Projector | F16 mmproj | ~0.85 GB |
+
+- **Official model:** [google/medgemma-4b-it](https://huggingface.co/google/medgemma-4b-it)
+- **Local model manifest:** [model_manifest.json](evaluation/model_manifest.json)
+
+Model weights are not included in this repository. The manifest records local artifact checksums and sizes.
+
+Model usage is subject to Google's applicable model terms, independently of the project source-code license.
+
+## Testing
+
+### Backend
+
+```bash
+pytest -c apps/api/pyproject.toml
+```
+
+### Frontend
+
+```bash
+cd apps/web
+npm test -- --run
+npm run build
+```
+
+### Code Quality
+
+```bash
+ruff check --config apps/api/pyproject.toml apps/api/src tests evaluation
+```
+
+## Limitations & Notes
+
+- Designed for research and education, not clinical diagnosis.
+- Multi-frame DICOM processing is limited to the first frame; full LUT sequence support is not implemented.
+- Unicode and Arabic PDF rendering depends on compatible fonts.
+- Hardware requirements depend on available memory and inference settings.
+- The API is unauthenticated and intended for trusted local, single-user environments with one Uvicorn worker.
+- Automatic report cleanup is disabled by default.
+
+## Author
+
+**Samah Elmenady** · Generative AI Engineer
+
+[GitHub](https://github.com/samahelmenady) ·
+[LinkedIn](https://www.linkedin.com/in/samah-elmenady-9937182a2/) ·
+[Portfolio](https://samahelmenady.vercel.app/)

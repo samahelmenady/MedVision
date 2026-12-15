@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-PROJECT_ROOT = Path(__file__).resolve().parents[5]
+
+def _discover_project_root(module_file: Path | None = None) -> Path:
+    """Locate repository root by marker files; fall back safely to cwd when installed as a wheel."""
+    start = (module_file or Path(__file__)).resolve()
+    for parent in start.parents:
+        if (parent / "apps" / "api" / "pyproject.toml").is_file() or (
+            parent / ".env.example"
+        ).is_file():
+            return parent
+    return Path.cwd()
+
+
+PROJECT_ROOT = _discover_project_root()
 
 DEFAULT_MEDICAL_DISCLAIMER = (
     "Educational and research use only. This AI-generated output is NOT clinically "
@@ -58,7 +71,7 @@ class MedVisionSettings(BaseSettings):
     )
 
     # Security / CORS
-    cors_origins: list[str] = Field(
+    cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
             "http://127.0.0.1:5173",
@@ -162,6 +175,57 @@ class MedVisionSettings(BaseSettings):
         le=256,
         validation_alias=AliasChoices("MEDVISION_MIN_IMAGE_DIMENSION", "MIN_IMAGE_DIMENSION"),
     )
+    max_image_pixels: int = Field(
+        default=40_000_000,
+        ge=100,
+        le=200_000_000,
+        validation_alias=AliasChoices("MEDVISION_MAX_IMAGE_PIXELS", "MAX_IMAGE_PIXELS"),
+    )
+    max_decoded_image_bytes: int = Field(
+        default=128 * 1024 * 1024,
+        ge=1024,
+        le=1024 * 1024 * 1024,
+        validation_alias=AliasChoices(
+            "MEDVISION_MAX_DECODED_IMAGE_BYTES",
+            "MAX_DECODED_IMAGE_BYTES",
+        ),
+    )
+    max_single_request_bytes: int = Field(
+        default=55 * 1024 * 1024,
+        ge=1024,
+        le=250 * 1024 * 1024,
+        validation_alias=AliasChoices(
+            "MEDVISION_MAX_SINGLE_REQUEST_BYTES",
+            "MAX_SINGLE_REQUEST_BYTES",
+        ),
+    )
+    max_comparison_request_bytes: int = Field(
+        default=105 * 1024 * 1024,
+        ge=1024,
+        le=500 * 1024 * 1024,
+        validation_alias=AliasChoices(
+            "MEDVISION_MAX_COMPARISON_REQUEST_BYTES",
+            "MAX_COMPARISON_REQUEST_BYTES",
+        ),
+    )
+    max_concurrent_analyses: int = Field(
+        default=2,
+        ge=1,
+        le=16,
+        validation_alias=AliasChoices(
+            "MEDVISION_MAX_CONCURRENT_ANALYSES",
+            "MAX_CONCURRENT_ANALYSES",
+        ),
+    )
+    admission_timeout_seconds: float = Field(
+        default=5.0,
+        ge=0.05,
+        le=120.0,
+        validation_alias=AliasChoices(
+            "MEDVISION_ADMISSION_TIMEOUT_SECONDS",
+            "ADMISSION_TIMEOUT_SECONDS",
+        ),
+    )
 
     # Report storage, retention & PDF rendering
     report_dir: Path = Field(
@@ -180,6 +244,10 @@ class MedVisionSettings(BaseSettings):
         le=5000,
         validation_alias=AliasChoices("MEDVISION_MAX_STORED_REPORTS", "MAX_STORED_REPORTS"),
     )
+    auto_cleanup_reports: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("MEDVISION_AUTO_CLEANUP_REPORTS", "AUTO_CLEANUP_REPORTS"),
+    )
     local_storage_only: bool = Field(
         default=True,
         validation_alias=AliasChoices("MEDVISION_LOCAL_STORAGE_ONLY", "LOCAL_STORAGE_ONLY"),
@@ -194,10 +262,21 @@ class MedVisionSettings(BaseSettings):
     @classmethod
     def _parse_cors_origins(cls, value: object) -> list[str]:
         if isinstance(value, str):
-            return [item.strip() for item in value.split(",") if item.strip()]
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith(("[", "{")):
+                try:
+                    parsed = json.loads(stripped)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("Invalid JSON value for cors_origins.") from exc
+                if not isinstance(parsed, list) or not all(isinstance(item, str) for item in parsed):
+                    raise ValueError("JSON cors_origins must be a list of origin strings.")
+                return [item.strip() for item in parsed if item.strip()]
+            return [item.strip() for item in stripped.split(",") if item.strip()]
         if isinstance(value, list):
             return [str(item).strip() for item in value if str(item).strip()]
-        raise ValueError("cors_origins must be a list or comma-separated string.")
+        raise ValueError("cors_origins must be a list, JSON array string, or comma-separated string.")
 
     @field_validator("log_level")
     @classmethod

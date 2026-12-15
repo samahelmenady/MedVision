@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 from pathlib import Path
 
 from fpdf import FPDF
@@ -33,18 +35,52 @@ class PdfExporter:
         self._settings = settings
 
     def export_pdf(self, report: StoredReport, output_path: Path) -> Path:
-        """Render a Unicode/Arabic-safe PDF using fpdf2 + HarfBuzz shaping."""
+        """Render a Unicode/Arabic-safe PDF using fpdf2 + HarfBuzz shaping.
+
+        Preflights every rendered string (title, metadata including filenames and
+        model ID, query, warning bullets, cleaned section headings/content, and
+        disclaimer) before falling back to Helvetica.
+        """
         font_path = self.resolve_unicode_font()
         title = f"{report.analysis_type.value.replace('_', ' ').title()} Analysis Report"
-        all_text_parts = [title, report.query, report.disclaimer, *report.warnings]
-        for heading, content in report.sections.items():
-            all_text_parts.extend([heading, content])
+        meta_lines = [
+            f"Report ID: {report.report_id}",
+            f"Date: {report.created_at.strftime('%Y-%m-%d %H:%M:%S UTC')}",
+            f"Backend / Model: {report.backend_used.value} / {report.model_id}",
+            f"Image: {report.image_metadata.filename} ({report.image_metadata.format}, "
+            f"{report.image_metadata.width}x{report.image_metadata.height})",
+        ]
+        if report.comparison_metadata is not None:
+            pri = report.comparison_metadata.prior_image
+            meta_lines.append(
+                f"Prior Image: {pri.filename} ({pri.format}, {pri.width}x{pri.height})"
+            )
 
-        needs_unicode_font = any(ord(ch) > 255 for part in all_text_parts for ch in part)
+        meta_text = "\n".join(meta_lines)
+        cleaned_query = strip_markdown_noise(report.query)
+        warnings_text = (
+            strip_markdown_noise("\n".join(f"• {w}" for w in report.warnings))
+            if report.warnings
+            else ""
+        )
+        section_blocks = [
+            (strip_markdown_noise(heading), strip_markdown_noise(content))
+            for heading, content in report.sections.items()
+        ]
+        disclaimer_text = strip_markdown_noise(f"DISCLAIMER: {report.disclaimer}")
+
+        rendered_parts = [title, meta_text, cleaned_query, disclaimer_text]
+        if warnings_text:
+            rendered_parts.append(warnings_text)
+        for heading, content in section_blocks:
+            rendered_parts.extend([heading, content])
+
+        needs_unicode_font = any(ord(ch) > 255 for part in rendered_parts for ch in part)
         if font_path is None and needs_unicode_font:
             raise PdfExportError(
                 "Cannot export PDF containing Arabic or non-Latin-1 Unicode text because no "
-                "Unicode TTF font is available. Set PDF_FONT_PATH or install a compatible font.",
+                "Unicode TTF font is available. Set MEDVISION_PDF_FONT_PATH (or PDF_FONT_PATH) "
+                "or install a compatible font.",
                 details={"report_id": report.report_id},
             )
 
@@ -69,8 +105,7 @@ class PdfExporter:
 
         def write_block(text: str, *, size: int = 10, bold: bool = False) -> None:
             pdf.set_font(font_family, "B" if bold else "", size)
-            cleaned = strip_markdown_noise(text)
-            for paragraph in cleaned.splitlines() or [""]:
+            for paragraph in text.splitlines() or [""]:
                 if not paragraph.strip():
                     pdf.ln(3)
                     continue
@@ -81,38 +116,39 @@ class PdfExporter:
         pdf.multi_cell(0, 9, title, align="C", new_x="LMARGIN", new_y="NEXT")
         pdf.ln(3)
 
-        meta_lines = [
-            f"Report ID: {report.report_id}",
-            f"Date: {report.created_at.strftime('%Y-%m-%d %H:%M:%S UTC')}",
-            f"Backend / Model: {report.backend_used.value} / {report.model_id}",
-            f"Image: {report.image_metadata.filename} ({report.image_metadata.format}, "
-            f"{report.image_metadata.width}x{report.image_metadata.height})",
-        ]
-        if report.comparison_metadata is not None:
-            pri = report.comparison_metadata.prior_image
-            meta_lines.append(
-                f"Prior Image: {pri.filename} ({pri.format}, {pri.width}x{pri.height})"
-            )
-        write_block("\n".join(meta_lines), size=9)
+        write_block(meta_text, size=9)
         pdf.ln(4)
 
         write_block("Clinical Query", size=12, bold=True)
-        write_block(report.query, size=10)
+        write_block(cleaned_query, size=10)
         pdf.ln(3)
 
-        if report.warnings:
+        if warnings_text:
             write_block("Warnings", size=12, bold=True)
-            write_block("\n".join(f"• {w}" for w in report.warnings), size=10)
+            write_block(warnings_text, size=10)
             pdf.ln(3)
 
-        for heading, content in report.sections.items():
+        for heading, content in section_blocks:
             write_block(heading, size=12, bold=True)
             write_block(content, size=10)
             pdf.ln(2)
 
         pdf.ln(4)
-        write_block(f"DISCLAIMER: {report.disclaimer}", size=8)
-        pdf.output(str(output_path))
+        write_block(disclaimer_text, size=8)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            dir=str(output_path.parent),
+            prefix=f".{output_path.name}.",
+            suffix=".tmp",
+        )
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
+            pdf.output(str(tmp_path))
+            os.replace(tmp_path, output_path)
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
         logger.info("Exported PDF report for '%s'", report.report_id)
         return output_path
 
@@ -121,6 +157,10 @@ class PdfExporter:
             candidate = Path(self._settings.pdf_font_path)
             if candidate.exists():
                 return candidate
+            logger.warning(
+                "Configured MEDVISION_PDF_FONT_PATH '%s' does not exist; falling back to font search.",
+                candidate,
+            )
         for candidate in _FONT_SEARCH_CANDIDATES:
             if candidate.exists():
                 return candidate

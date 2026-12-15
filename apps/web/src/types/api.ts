@@ -37,7 +37,9 @@ export interface HealthResponse {
   version: string;
   backend: BackendHealth;
   local_storage_only: boolean;
-  report_retention_days: number;
+  report_retention_days?: number;
+  auto_cleanup_reports?: boolean;
+  max_stored_reports?: number;
   medical_disclaimer: string;
 }
 

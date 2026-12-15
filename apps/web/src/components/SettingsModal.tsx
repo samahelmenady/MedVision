@@ -95,7 +95,7 @@ export function SettingsModal({
               <span className="text-mute">Local Storage Policy</span>
               <span className="font-semibold text-ink">
                 {health
-                  ? `${health.local_storage_only ? "Local only" : "External"} · ${health.report_retention_days}d retention`
+                  ? `${health.local_storage_only ? "Local only" : "External"} · ${health.auto_cleanup_reports ? `cleanup on (${health.report_retention_days ?? "configured"}d / ${health.max_stored_reports ?? "configured"} reports)` : "cleanup off"}`
                   : "—"}
               </span>
             </div>

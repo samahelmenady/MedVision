@@ -37,9 +37,15 @@ def list_reports(
         total=len(items),
         local_storage_only=settings.local_storage_only,
         retention_notice=(
-            f"Local storage only (no authentication). Reports are retained locally for up to "
-            f"{settings.report_retention_days} days; do not expose to untrusted networks or store real PHI."
-        ),
+            (
+                f"Automatic cleanup is enabled: the {settings.report_retention_days}-day age and "
+                f"{settings.max_stored_reports}-report cap are enforced at startup and after saving a report."
+            )
+            if settings.auto_cleanup_reports
+            else "Automatic report cleanup is disabled. Reports remain until manually deleted; "
+            "the configured age and count limits are not enforced."
+        )
+        + " Local storage only (no authentication); do not expose to untrusted networks or store real PHI.",
     )
 
 

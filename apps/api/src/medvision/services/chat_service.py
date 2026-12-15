@@ -15,6 +15,8 @@ from medvision.core.config import MedVisionSettings
 from medvision.core.exceptions import (
     BackendUnavailableError,
     InferenceExecutionError,
+    MedVisionError,
+    ReportNotFoundError,
     ValidationError,
 )
 from medvision.core.logging import get_logger
@@ -43,12 +45,12 @@ class ChatService:
         self._prompt_service = prompt_service
         self._backend = backend
         self._inference_lock = inference_lock or threading.Lock()
-        self._io_lock = threading.Lock()
 
     def get_history(self, report_id: str) -> ChatHistoryResponse:
         """Return chat history exclusively for the validated report_id."""
-        report = self._report_service.get_report(report_id)
-        turns = self._load_turns(report.report_id)
+        with self._report_service.bundle_lock(report_id):
+            report = self._report_service.get_report(report_id)
+            turns = self._load_turns(report.report_id)
         return ChatHistoryResponse(
             report_id=report.report_id,
             backend_used=self._backend.backend_type,
@@ -77,7 +79,7 @@ class ChatService:
                 details={"backend": self._backend.backend_type.value},
             )
 
-        with self._io_lock:
+        with self._report_service.bundle_lock(report.report_id):
             existing_turns = self._load_turns(report.report_id)
 
         request = ChatInferenceRequest(
@@ -99,9 +101,13 @@ class ChatService:
             except (BackendUnavailableError, InferenceExecutionError):
                 raise
             except Exception as exc:  # noqa: BLE001
-                logger.exception("Unexpected chat inference failure for report '%s'", report.report_id)
+                logger.error(
+                    "Unexpected chat inference failure for report '%s' (type=%s)",
+                    report.report_id,
+                    type(exc).__name__,
+                )
                 raise InferenceExecutionError(
-                    f"Chat inference failed: {exc}",
+                    "Chat inference failed due to an unexpected backend error.",
                     details={"backend": self._backend.backend_type.value},
                 ) from exc
 
@@ -125,7 +131,13 @@ class ChatService:
             backend_used=result.backend_type,
         )
 
-        with self._io_lock:
+        with self._report_service.bundle_lock(report.report_id):
+            bundle_dir = self._report_service.resolve_bundle_dir(report.report_id)
+            if not (bundle_dir / "report.json").exists():
+                raise ReportNotFoundError(
+                    f"Report '{report.report_id}' was deleted before chat turn could be saved.",
+                    details={"report_id": report.report_id},
+                )
             updated_turns = [*self._load_turns(report.report_id), user_turn, assistant_turn]
             self._save_turns(report.report_id, updated_turns)
 
@@ -146,17 +158,27 @@ class ChatService:
         )
 
     def _chat_file(self, report_id: str) -> Path:
-        return self._report_service._validate_and_resolve_bundle(report_id) / "chat.json"
+        return self._report_service.resolve_bundle_dir(report_id) / "chat.json"
 
     def _load_turns(self, report_id: str) -> list[ChatTurn]:
         chat_path = self._chat_file(report_id)
         if not chat_path.exists():
             return []
-        raw = json.loads(chat_path.read_text(encoding="utf-8"))
-        return _CHAT_LIST_ADAPTER.validate_python(raw)
+        try:
+            raw = json.loads(chat_path.read_text(encoding="utf-8"))
+            return _CHAT_LIST_ADAPTER.validate_python(raw)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Unreadable chat history for report '%s' (type=%s)",
+                report_id,
+                type(exc).__name__,
+            )
+            raise MedVisionError(
+                "Stored chat history is unreadable or corrupted.",
+                details={"report_id": report_id},
+            ) from exc
 
     def _save_turns(self, report_id: str, turns: list[ChatTurn]) -> None:
         chat_path = self._chat_file(report_id)
-        chat_path.parent.mkdir(parents=True, exist_ok=True)
         serialized = _CHAT_LIST_ADAPTER.dump_json(turns, indent=2).decode("utf-8")
-        chat_path.write_text(serialized, encoding="utf-8")
+        self._report_service.atomic_write_text(chat_path, serialized)

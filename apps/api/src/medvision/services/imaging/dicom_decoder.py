@@ -1,4 +1,19 @@
-"""DICOM medical pixel decoding with Modality LUT, Windowing, RGB, Multi-frame, and MONOCHROME1."""
+"""DICOM pixel decoding (linear rescale, windowing, RGB/YBR, first-frame, MONOCHROME1).
+
+Supported transforms and explicit limits:
+- Uses ``pydicom.pixels.pixel_array(ds, raw=True)`` so color-space conversion is
+  performed explicitly and exactly once (never double-converted).
+- Converts ``YBR_FULL`` and ``YBR_FULL_422`` to ``RGB`` once; fails explicitly if
+  conversion fails or for unsupported ``YBR_ICT``/``YBR_RCT`` conversions.
+- Grayscale applies linear ``RescaleSlope``/``RescaleIntercept`` and scalar (or
+  first-entry) ``WindowCenter``/``WindowWidth`` clipping (ignoring non-positive
+  ``WindowWidth``), optional ``MONOCHROME1`` inversion, then observed min/max
+  linear scaling to ``uint8``. The decoded-byte budget reserves 32 bytes per
+  pixel for temporary transform buffers, in addition to the raw sample estimate.
+  ``ModalityLUTSequence`` and ``VOILUTSequence``
+  are not implemented.
+- Multi-frame DICOMs extract only the first frame (``num_frames`` is reported).
+"""
 
 from __future__ import annotations
 
@@ -9,8 +24,9 @@ import pydicom
 from PIL import Image
 from pydicom.errors import InvalidDicomError
 from pydicom.pixels import convert_color_space
+from pydicom.pixels import pixel_array as pydicom_pixel_array
 
-from medvision.core.exceptions import ImageProcessingError
+from medvision.core.exceptions import ImageProcessingError, PayloadTooLargeError
 from medvision.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -30,34 +46,23 @@ SUPPORTED_DICOM_PHOTOMETRIC: frozenset[str] = frozenset(
 )
 
 
-def decode_dicom(data: bytes, filename: str) -> tuple[Image.Image, dict]:
-    """Decode a DICOM file with modality rescale, windowing, RGB, and MONOCHROME1 handling."""
+def decode_dicom(
+    data: bytes,
+    filename: str,
+    *,
+    max_pixels: int | None = None,
+    max_decoded_bytes: int | None = None,
+) -> tuple[Image.Image, dict]:
+    """Decode a DICOM file with pre-decode pixel budgets and single-pass YBR conversion."""
     try:
         ds = pydicom.dcmread(BytesIO(data), force=False)
     except InvalidDicomError as exc:
-        raise ImageProcessingError(
-            f"Invalid DICOM file '{filename}': {exc}",
-            details={"filename": filename},
-        ) from exc
+        raise ImageProcessingError("Invalid DICOM file.") from exc
     except Exception as exc:  # noqa: BLE001
-        raise ImageProcessingError(
-            f"Failed to read DICOM file '{filename}': {exc}",
-            details={"filename": filename},
-        ) from exc
+        raise ImageProcessingError("Failed to read DICOM file.") from exc
 
     if not hasattr(ds, "PixelData"):
-        raise ImageProcessingError(
-            f"DICOM file '{filename}' does not contain pixel data.",
-            details={"filename": filename},
-        )
-
-    try:
-        pixel_array = ds.pixel_array
-    except Exception as exc:  # noqa: BLE001
-        raise ImageProcessingError(
-            f"Failed to extract DICOM pixel array from '{filename}': {exc}",
-            details={"filename": filename},
-        ) from exc
+        raise ImageProcessingError("DICOM file does not contain pixel data.")
 
     samples_per_pixel = int(getattr(ds, "SamplesPerPixel", 1) or 1)
     photometric = str(getattr(ds, "PhotometricInterpretation", "") or "").upper()
@@ -66,9 +71,42 @@ def decode_dicom(data: bytes, filename: str) -> tuple[Image.Image, dict]:
 
     if photometric not in SUPPORTED_DICOM_PHOTOMETRIC:
         raise ImageProcessingError(
-            f"Unsupported DICOM PhotometricInterpretation '{photometric}' in '{filename}'.",
-            details={"filename": filename, "photometric_interpretation": photometric},
+            f"Unsupported DICOM PhotometricInterpretation '{photometric}'.",
+            details={"photometric_interpretation": photometric},
         )
+
+    rows = getattr(ds, "Rows", None)
+    cols = getattr(ds, "Columns", None)
+    if rows is not None and cols is not None:
+        rows_i = int(rows)
+        cols_i = int(cols)
+        frames_i = max(1, num_frames_attr)
+        if rows_i <= 0 or cols_i <= 0:
+            raise ImageProcessingError("DICOM image dimensions must be positive.")
+        total_pixels = rows_i * cols_i * frames_i
+        if max_pixels is not None and total_pixels > max_pixels:
+            raise PayloadTooLargeError(
+                f"DICOM pixel count ({total_pixels}) exceeds limit ({max_pixels}).",
+                details={"rows": rows_i, "columns": cols_i, "num_frames": frames_i},
+            )
+        bits_allocated = int(getattr(ds, "BitsAllocated", 8) or 8)
+        bytes_per_sample = max(1, (bits_allocated + 7) // 8)
+        raw_sample_bytes = total_pixels * max(1, samples_per_pixel) * bytes_per_sample
+        # Grayscale transforms use float64 and normalization temporaries; reserve
+        # a conservative working-set allowance before invoking pydicom's decoder.
+        estimated_bytes = max(raw_sample_bytes, total_pixels * 32)
+        if max_decoded_bytes is not None and estimated_bytes > max_decoded_bytes:
+            raise PayloadTooLargeError(
+                f"Estimated decoded DICOM buffer ({estimated_bytes} bytes) exceeds limit "
+                f"({max_decoded_bytes} bytes).",
+                details={"max_decoded_bytes": max_decoded_bytes},
+            )
+
+    try:
+        # Request raw color space so pydicom does not pre-convert YBR behind our back.
+        pixel_array = pydicom_pixel_array(ds, raw=True)
+    except Exception as exc:  # noqa: BLE001
+        raise ImageProcessingError("Failed to extract DICOM pixel array.") from exc
 
     frame_array, detected_frames = extract_first_frame(
         pixel_array=pixel_array,
@@ -78,11 +116,19 @@ def decode_dicom(data: bytes, filename: str) -> tuple[Image.Image, dict]:
     )
 
     if samples_per_pixel == 3 and photometric.startswith("YBR"):
+        if photometric not in ("YBR_FULL", "YBR_FULL_422"):
+            raise ImageProcessingError(
+                f"Unsupported DICOM color conversion from '{photometric}' to RGB in '{filename}'.",
+                details={"filename": filename, "photometric_interpretation": photometric},
+            )
         try:
             frame_array = convert_color_space(frame_array, photometric, "RGB")
             photometric = "RGB"
         except Exception as exc:  # noqa: BLE001
-            logger.warning("Failed YBR->RGB conversion for '%s': %s", filename, exc)
+            raise ImageProcessingError(
+                f"Failed YBR->RGB conversion ({photometric}) for '{filename}': {exc}",
+                details={"filename": filename, "photometric_interpretation": photometric},
+            ) from exc
 
     window_center: float | None = None
     window_width: float | None = None
@@ -107,11 +153,7 @@ def decode_dicom(data: bytes, filename: str) -> tuple[Image.Image, dict]:
                 upper = window_center + window_width / 2.0
                 float_arr = np.clip(float_arr, lower, upper)
             else:
-                logger.warning(
-                    "Ignoring invalid DICOM WindowWidth=%s for '%s'.",
-                    window_width,
-                    filename,
-                )
+                logger.warning("Ignoring invalid DICOM WindowWidth=%s.", window_width)
                 window_center = None
                 window_width = None
 

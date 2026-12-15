@@ -383,4 +383,254 @@ describe("Slice 4 workspace hooks", () => {
     expect(result.current.status).toBe("idle");
     expect(result.current.history).toHaveLength(1);
   });
+
+  it("resets clinical context when loading a context-free report after a populated report", async () => {
+    const reportWithContext: AnalysisResult = {
+      ...makeStoredResult(REPORT_A_ID, "with_ctx.png"),
+      clinical_context: {
+        age: 62,
+        sex: "male",
+        symptoms: "Persistent cough",
+        clinical_history: "Prior smoking history",
+        examination_notes: "Mild wheeze",
+      },
+    };
+    const reportWithoutContext: AnalysisResult = {
+      ...makeStoredResult(REPORT_B_ID, "no_ctx.png"),
+      clinical_context: null,
+    };
+
+    const listBody: ReportListResponse = {
+      items: [
+        {
+          report_id: REPORT_A_ID,
+          created_at: reportWithContext.created_at,
+          analysis_type: "general",
+          backend_used: "mock",
+          model_id: "google/medgemma-4b-it",
+          filename: "with_ctx.png",
+          image_format: "PNG",
+          modality: null,
+          is_comparison: false,
+          truncated: false,
+          summary: "With context",
+        },
+        {
+          report_id: REPORT_B_ID,
+          created_at: reportWithoutContext.created_at,
+          analysis_type: "general",
+          backend_used: "mock",
+          model_id: "google/medgemma-4b-it",
+          filename: "no_ctx.png",
+          image_format: "PNG",
+          modality: null,
+          is_comparison: false,
+          truncated: false,
+          summary: "No context",
+        },
+      ],
+      total: 2,
+      local_storage_only: true,
+      retention_notice: "Local only",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/reports?limit=")) {
+          return new Response(JSON.stringify(listBody), { status: 200 });
+        }
+        if (url.endsWith(`/chat`)) {
+          return new Response(
+            JSON.stringify({
+              report_id: REPORT_A_ID,
+              messages: [],
+              backend_used: "mock",
+              disclaimer: "Educational use only.",
+            } satisfies ChatHistoryResponse),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith(`/api/v1/reports/${REPORT_A_ID}`)) {
+          return new Response(
+            JSON.stringify({
+              report: reportWithContext,
+              available_exports: ["md", "pdf"],
+            } satisfies ReportDetailResponse),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith(`/api/v1/reports/${REPORT_B_ID}`)) {
+          return new Response(
+            JSON.stringify({
+              report: reportWithoutContext,
+              available_exports: ["md", "pdf"],
+            } satisfies ReportDetailResponse),
+            { status: 200 }
+          );
+        }
+        return new Response("Not Found", { status: 404 });
+      })
+    );
+
+    const { result } = renderHook(() => useAnalysisWorkspace());
+    await waitFor(() => expect(result.current.history).toHaveLength(2));
+
+    await act(async () => {
+      await result.current.loadReportFromHistory(listBody.items[0]);
+    });
+    expect(result.current.clinicalContext.age).toBe(62);
+    expect(result.current.clinicalContext.symptoms).toBe("Persistent cough");
+
+    await act(async () => {
+      await result.current.loadReportFromHistory(listBody.items[1]);
+    });
+    expect(result.current.report?.report_id).toBe(REPORT_B_ID);
+    expect(result.current.clinicalContext).toEqual({
+      age: null,
+      sex: null,
+      symptoms: "",
+      clinical_history: "",
+      examination_notes: "",
+    });
+  });
+
+  it("ignores out-of-order history load responses and keeps the latest selection", async () => {
+    const reportA = makeStoredResult(REPORT_A_ID, "slow_alpha.png");
+    const reportB = makeStoredResult(REPORT_B_ID, "fast_beta.png");
+
+    let resolveA!: (value: Response) => void;
+    let resolveB!: (value: Response) => void;
+    let resolveChatA!: (value: Response) => void;
+    let resolveChatB!: (value: Response) => void;
+
+    const listBody: ReportListResponse = {
+      items: [
+        {
+          report_id: REPORT_A_ID,
+          created_at: reportA.created_at,
+          analysis_type: "general",
+          backend_used: "mock",
+          model_id: "google/medgemma-4b-it",
+          filename: "slow_alpha.png",
+          image_format: "PNG",
+          modality: null,
+          is_comparison: false,
+          truncated: false,
+          summary: "Alpha",
+        },
+        {
+          report_id: REPORT_B_ID,
+          created_at: reportB.created_at,
+          analysis_type: "general",
+          backend_used: "mock",
+          model_id: "google/medgemma-4b-it",
+          filename: "fast_beta.png",
+          image_format: "PNG",
+          modality: null,
+          is_comparison: false,
+          truncated: false,
+          summary: "Beta",
+        },
+      ],
+      total: 2,
+      local_storage_only: true,
+      retention_notice: "Local only",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes("/api/v1/reports?limit=")) {
+          return Promise.resolve(new Response(JSON.stringify(listBody), { status: 200 }));
+        }
+        if (url.endsWith(`/api/v1/reports/${REPORT_A_ID}/chat`)) {
+          return new Promise<Response>((resolve) => {
+            resolveChatA = resolve;
+          });
+        }
+        if (url.endsWith(`/api/v1/reports/${REPORT_B_ID}/chat`)) {
+          return new Promise<Response>((resolve) => {
+            resolveChatB = resolve;
+          });
+        }
+        if (url.endsWith(`/api/v1/reports/${REPORT_A_ID}`)) {
+          return new Promise<Response>((resolve) => {
+            resolveA = resolve;
+          });
+        }
+        if (url.endsWith(`/api/v1/reports/${REPORT_B_ID}`)) {
+          return new Promise<Response>((resolve) => {
+            resolveB = resolve;
+          });
+        }
+        return Promise.resolve(new Response("Not Found", { status: 404 }));
+      })
+    );
+
+    const { result } = renderHook(() => useAnalysisWorkspace());
+    await waitFor(() => expect(result.current.history).toHaveLength(2));
+
+    let loadAPromise!: Promise<void>;
+    let loadBPromise!: Promise<void>;
+    act(() => {
+      loadAPromise = result.current.loadReportFromHistory(listBody.items[0]);
+      loadBPromise = result.current.loadReportFromHistory(listBody.items[1]);
+    });
+
+    await act(async () => {
+      resolveB(
+        new Response(
+          JSON.stringify({
+            report: reportB,
+            available_exports: ["md", "pdf"],
+          } satisfies ReportDetailResponse),
+          { status: 200 }
+        )
+      );
+      resolveChatB(
+        new Response(
+          JSON.stringify({
+            report_id: REPORT_B_ID,
+            messages: [],
+            backend_used: "mock",
+            disclaimer: "Educational use only.",
+          } satisfies ChatHistoryResponse),
+          { status: 200 }
+        )
+      );
+      await loadBPromise;
+    });
+    expect(result.current.report?.report_id).toBe(REPORT_B_ID);
+
+    // Late resolution of report A must NOT overwrite report B.
+    await act(async () => {
+      resolveA(
+        new Response(
+          JSON.stringify({
+            report: reportA,
+            available_exports: ["md", "pdf"],
+          } satisfies ReportDetailResponse),
+          { status: 200 }
+        )
+      );
+      resolveChatA(
+        new Response(
+          JSON.stringify({
+            report_id: REPORT_A_ID,
+            messages: [],
+            backend_used: "mock",
+            disclaimer: "Educational use only.",
+          } satisfies ChatHistoryResponse),
+          { status: 200 }
+        )
+      );
+      await loadAPromise;
+    });
+    expect(result.current.report?.report_id).toBe(REPORT_B_ID);
+    expect(result.current.query).toBe("Query for fast_beta.png");
+    expect(result.current.status).toBe("done");
+  });
 });

@@ -59,7 +59,12 @@ class ImageService:
             )
 
         if ext in (".dcm", ".dicom"):
-            raw_image, metadata_kwargs = decode_dicom(data, safe_name)
+            raw_image, metadata_kwargs = decode_dicom(
+                data,
+                safe_name,
+                max_pixels=self._settings.max_image_pixels,
+                max_decoded_bytes=self._settings.max_decoded_image_bytes,
+            )
         else:
             raw_image, metadata_kwargs = self._decode_standard(data, safe_name, ext)
 
@@ -80,8 +85,7 @@ class ImageService:
             **metadata_kwargs,
         )
         logger.info(
-            "Processed image '%s': format=%s orig=%dx%d final=%dx%d",
-            safe_name,
+            "Processed image: format=%s orig=%dx%d final=%dx%d",
             metadata.format,
             orig_w,
             orig_h,
@@ -91,25 +95,52 @@ class ImageService:
         return ProcessedImage(image=prepared_image, metadata=metadata)
 
     def _decode_standard(self, data: bytes, filename: str, ext: str) -> tuple[Image.Image, dict]:
-        """Decode a JPEG or PNG image from memory."""
+        """Validate header budgets and decode a JPEG or PNG image from memory."""
         try:
             with Image.open(BytesIO(data)) as opened:
-                opened.load()
                 detected_format = (opened.format or "").upper()
                 expected_formats = {".jpg": {"JPEG"}, ".jpeg": {"JPEG"}, ".png": {"PNG"}}
                 if detected_format not in expected_formats.get(ext, set()):
                     raise ImageProcessingError(
                         f"File content format '{detected_format or 'unknown'}' does not match "
                         f"extension '{ext}'.",
-                        details={"filename": filename, "detected_format": detected_format},
+                        details={"detected_format": detected_format},
                     )
+                width, height = opened.size
+                total_pixels = width * height
+                if total_pixels > self._settings.max_image_pixels:
+                    raise PayloadTooLargeError(
+                        f"Image pixel count ({total_pixels}) exceeds limit "
+                        f"({self._settings.max_image_pixels}).",
+                        details={
+                            "width": width,
+                            "height": height,
+                            "max_pixels": self._settings.max_image_pixels,
+                        },
+                    )
+                estimated_channels = max(1, len(opened.getbands()))
+                sample_bits = opened.info.get("bits", 16 if opened.mode.startswith("I;16") else 8)
+                sample_bytes = max(1, (int(sample_bits) + 7) // 8)
+                decoded_bytes = total_pixels * estimated_channels * sample_bytes
+                if decoded_bytes > self._settings.max_decoded_image_bytes:
+                    raise PayloadTooLargeError(
+                        f"Estimated decoded image size ({decoded_bytes} bytes) exceeds limit "
+                        f"({self._settings.max_decoded_image_bytes} bytes).",
+                        details={"max_decoded_bytes": self._settings.max_decoded_image_bytes},
+                    )
+                opened.load()
                 image = opened.copy()
-        except ImageProcessingError:
+        except (ImageProcessingError, PayloadTooLargeError):
             raise
+        except Image.DecompressionBombError as exc:
+            raise PayloadTooLargeError(
+                "Uploaded image exceeds safe decompression pixel limits.",
+                details={"max_pixels": self._settings.max_image_pixels},
+            ) from exc
         except (UnidentifiedImageError, OSError, ValueError) as exc:
             raise ImageProcessingError(
-                f"Corrupt or unreadable image '{filename}': {exc}",
-                details={"filename": filename},
+                "Corrupt or unreadable image upload.",
+                details={"extension": ext},
             ) from exc
 
         return image, {

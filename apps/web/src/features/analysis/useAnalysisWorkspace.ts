@@ -47,6 +47,8 @@ export function useAnalysisWorkspace() {
   const [toast, setToast] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const historyAbortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef<number>(0);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -60,7 +62,9 @@ export function useAnalysisWorkspace() {
 
   useEffect(() => {
     return () => {
+      requestSeqRef.current += 1;
       abortRef.current?.abort();
+      historyAbortRef.current?.abort();
     };
   }, []);
 
@@ -88,9 +92,13 @@ export function useAnalysisWorkspace() {
     clearImageSlots,
   } = useImageSlots({
     onBeforeSlotChange: () => {
+      requestSeqRef.current += 1;
+      abortRef.current?.abort();
+      historyAbortRef.current?.abort();
       setErrorMessage(null);
       setReport(null);
       setStatus("idle");
+      setStatusText("");
       resetChatState();
     },
     onValidationError: (message) => {
@@ -98,7 +106,9 @@ export function useAnalysisWorkspace() {
       showToast(message);
     },
     onSlotCleared: () => {
+      requestSeqRef.current += 1;
       abortRef.current?.abort();
+      historyAbortRef.current?.abort();
       setReport(null);
       setErrorMessage(null);
       setStatus("idle");
@@ -156,7 +166,9 @@ export function useAnalysisWorkspace() {
       return;
     }
 
+    const requestId = ++requestSeqRef.current;
     abortRef.current?.abort();
+    historyAbortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -186,13 +198,16 @@ export function useAnalysisWorkspace() {
               signal: controller.signal,
             });
 
+      if (requestSeqRef.current !== requestId) return;
       setReport(result);
       bindReportChat(result.report_id, []);
       setStatus("done");
       setStatusText("");
       await refreshHistory();
+      if (requestSeqRef.current !== requestId) return;
       showToast(isTwoImageMode ? "Comparison completed" : "Analysis completed");
     } catch (err: unknown) {
+      if (requestSeqRef.current !== requestId) return;
       if (err instanceof DOMException && err.name === "AbortError") {
         setStatus("idle");
         setStatusText("");
@@ -222,28 +237,43 @@ export function useAnalysisWorkspace() {
 
   const loadReportFromHistory = useCallback(
     async (item: ReportSummary) => {
+      const requestId = ++requestSeqRef.current;
+      abortRef.current?.abort();
+      historyAbortRef.current?.abort();
+      const controller = new AbortController();
+      historyAbortRef.current = controller;
+
       setStatus("running");
       setStatusText("Loading saved report...");
       setErrorMessage(null);
       resetChatState();
       try {
         const [detail] = await Promise.all([
-          fetchReport(item.report_id),
+          fetchReport(item.report_id, controller.signal),
           hydrateChatForReport(item.report_id),
         ]);
+        if (requestSeqRef.current !== requestId) return;
         setReport(detail.report);
         setAnalysisType(detail.report.analysis_type);
         setQuery(detail.report.query);
         setQueryEdited(true);
-        if (detail.report.clinical_context) {
-          setClinicalContext({
-            ...EMPTY_CLINICAL_CONTEXT,
-            ...detail.report.clinical_context,
-          });
-        }
+        setClinicalContext(
+          detail.report.clinical_context
+            ? {
+                ...EMPTY_CLINICAL_CONTEXT,
+                ...detail.report.clinical_context,
+              }
+            : { ...EMPTY_CLINICAL_CONTEXT }
+        );
         setStatus("done");
         setStatusText("");
       } catch (err: unknown) {
+        if (requestSeqRef.current !== requestId) return;
+        if (err instanceof DOMException && err.name === "AbortError") {
+          setStatus("idle");
+          setStatusText("");
+          return;
+        }
         const msg = err instanceof Error ? err.message : "Could not load saved report.";
         setErrorMessage(msg);
         setStatus("error");

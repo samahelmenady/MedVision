@@ -247,9 +247,10 @@ class LlamaCppBackend(InferenceBackend):
                 details={"backend": self.backend_type.value, "server_url": self._server_url},
             ) from exc
         except httpx.RequestError as exc:
+            logger.warning("llama-server connection failure (type=%s)", type(exc).__name__)
             raise BackendUnavailableError(
-                f"Could not connect to llama-server at {self._server_url}: {exc}",
-                details={"backend": self.backend_type.value, "server_url": self._server_url},
+                "Could not connect to the configured llama-server.",
+                details={"backend": self.backend_type.value},
             ) from exc
         finally:
             if owns_client:
@@ -262,9 +263,9 @@ class LlamaCppBackend(InferenceBackend):
             )
 
         if response.status_code >= 400:
-            err_msg = self._extract_error_message(response)
+            logger.warning("llama-server returned HTTP %d", response.status_code)
             raise InferenceExecutionError(
-                f"llama-server returned HTTP {response.status_code}: {err_msg}",
+                f"llama-server returned HTTP {response.status_code}.",
                 details={
                     "backend": self.backend_type.value,
                     "status_code": response.status_code,
@@ -280,8 +281,9 @@ class LlamaCppBackend(InferenceBackend):
             usage = data.get("usage") or {}
             tokens_generated = usage.get("completion_tokens")
         except (ValueError, KeyError, IndexError, TypeError) as exc:
+            logger.warning("Malformed JSON response from llama-server (type=%s)", type(exc).__name__)
             raise InferenceExecutionError(
-                f"Malformed JSON response from llama-server: {exc}",
+                "Malformed JSON response from llama-server.",
                 details={"backend": self.backend_type.value},
             ) from exc
 

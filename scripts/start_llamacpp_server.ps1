@@ -2,8 +2,9 @@ param(
     [ValidateSet("vulkan", "cpu")]
     [string]$Runtime = "vulkan",
     [string]$Device = "Vulkan1",
-    [string]$ModelPath = "E:\Bianat\New\my_medrax-2\models\medgemma-4b-it_Q4_K_M.gguf",
-    [string]$MmprojPath = "E:\Bianat\New\my_medrax-2\models\mmproj-medgemma-4b-it-F16.gguf",
+    [string]$LlamaDir = $env:MEDVISION_LLAMACPP_DIR,
+    [string]$ModelPath = $(if ($env:MEDVISION_GGUF_MODEL_PATH) { $env:MEDVISION_GGUF_MODEL_PATH } else { Join-Path (Split-Path -Parent $PSScriptRoot) "models\medgemma-4b-it_Q4_K_M.gguf" }),
+    [string]$MmprojPath = $(if ($env:MEDVISION_GGUF_MMPROJ_PATH) { $env:MEDVISION_GGUF_MMPROJ_PATH } else { Join-Path (Split-Path -Parent $PSScriptRoot) "models\mmproj-medgemma-4b-it-F16.gguf" }),
     [string]$ServerHost = "127.0.0.1",
     [int]$Port = 8081,
     [ValidateSet("economic", "standard")]
@@ -27,9 +28,24 @@ param(
     [switch]$DryRun
 )
 
-$LlamaDir = "E:\aethra_runtime\llama.cpp\b13171\$Runtime"
-$LlamaExe = Join-Path $LlamaDir "llama-server.exe"
-$LlamaCliExe = Join-Path $LlamaDir "llama-cli.exe"
+if ($LlamaDir) {
+    $RuntimeSubdir = Join-Path $LlamaDir $Runtime
+    $EffectiveLlamaDir = if (Test-Path (Join-Path $RuntimeSubdir "llama-server.exe")) {
+        $RuntimeSubdir
+    } else {
+        $LlamaDir
+    }
+    $LlamaExe = Join-Path $EffectiveLlamaDir "llama-server.exe"
+    $LlamaCliExe = Join-Path $EffectiveLlamaDir "llama-cli.exe"
+} else {
+    $FoundServer = Get-Command "llama-server.exe" -ErrorAction SilentlyContinue
+    if (-not $FoundServer) {
+        throw "llama-server.exe not found. Pass -LlamaDir <path>, set MEDVISION_LLAMACPP_DIR, or add llama-server.exe to PATH."
+    }
+    $LlamaExe = $FoundServer.Source
+    $EffectiveLlamaDir = Split-Path -Parent $LlamaExe
+    $LlamaCliExe = Join-Path $EffectiveLlamaDir "llama-cli.exe"
+}
 if (-not (Test-Path $LlamaExe)) {
     throw "llama-server.exe not found at $LlamaExe"
 }

@@ -1,0 +1,60 @@
+# VCS & local secrets
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+
+# Private docs, archives, and references
+docs/
+archive/
+reference/
+
+# Runtime data & model weights
+data/
+models/
+*.gguf
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.onnx
+.cache/
+huggingface/
+
+# Python environments & caches
+.venv/
+.venv*/
+venv/
+ENV/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend dependencies & build outputs
+node_modules/
+**/node_modules/
+apps/web/dist/
+apps/web/.vite/
+
+# Tests, evaluation outputs & editor junk
+tests/
+evaluation/results/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

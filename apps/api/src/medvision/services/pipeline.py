@@ -90,9 +90,9 @@ class AnalysisPipeline:
             except (BackendUnavailableError, InferenceExecutionError):
                 raise
             except Exception as exc:  # noqa: BLE001
-                logger.exception("Unexpected inference failure")
+                logger.error("Unexpected inference failure (type=%s)", type(exc).__name__)
                 raise InferenceExecutionError(
-                    f"Inference failed: {exc}",
+                    "Inference failed due to an unexpected backend error.",
                     details={"backend": self._backend.backend_type.value},
                 ) from exc
 
@@ -163,9 +163,9 @@ class AnalysisPipeline:
             except (BackendUnavailableError, InferenceExecutionError):
                 raise
             except Exception as exc:  # noqa: BLE001
-                logger.exception("Unexpected comparison inference failure")
+                logger.error("Unexpected comparison inference failure (type=%s)", type(exc).__name__)
                 raise InferenceExecutionError(
-                    f"Comparison inference failed: {exc}",
+                    "Comparison inference failed due to an unexpected backend error.",
                     details={"backend": self._backend.backend_type.value},
                 ) from exc
 

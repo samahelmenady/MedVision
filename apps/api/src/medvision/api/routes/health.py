@@ -32,5 +32,7 @@ def health_check(
         backend=backend_health,
         local_storage_only=settings.local_storage_only,
         report_retention_days=settings.report_retention_days,
+        auto_cleanup_reports=settings.auto_cleanup_reports,
+        max_stored_reports=settings.max_stored_reports,
         medical_disclaimer=settings.medical_disclaimer,
     )

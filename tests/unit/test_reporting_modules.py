@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
+from medvision.core.exceptions import PdfExportError
 from medvision.schemas.analysis import ClinicalContext, ComparisonMetadata, ImageMetadata
 from medvision.schemas.common import AnalysisType, BackendType
 from medvision.services.report_service import PdfExporter as CompatPdfExporter
@@ -18,6 +21,7 @@ from medvision.services.reporting import (
     parse_sections,
     render_markdown,
 )
+from medvision.services.reporting import pdf_exporter as pdf_exporter_module
 
 
 def _meta(name: str) -> ImageMetadata:
@@ -92,6 +96,101 @@ def test_pdf_exporter_renders_arabic_directly(tmp_settings, tmp_path) -> None:
     out = PdfExporter(tmp_settings).export_pdf(stored, tmp_path / "direct_arabic.pdf")
     assert out.exists()
     assert out.read_bytes().startswith(b"%PDF-")
+
+
+def test_parse_sections_merges_repeated_headings_in_order() -> None:
+    raw = (
+        "Introductory context.\n\n"
+        "FINDINGS:\n"
+        "First observation.\n\n"
+        "IMPRESSION:\n"
+        "Initial summary.\n\n"
+        "UNRECOGNIZED LABEL:\n"
+        "Still attached to preceding section.\n\n"
+        "FINDINGS: Second observation.\n\n"
+        "FINDINGS:\n\n"
+        "IMPRESSION:\n"
+        "Updated summary."
+    )
+    sections = parse_sections(raw)
+    assert list(sections.keys()) == ["Overview", "Findings", "Impression"]
+    assert sections["Overview"] == "Introductory context."
+    assert sections["Findings"] == "First observation.\n\nSecond observation."
+    assert sections["Impression"] == (
+        "Initial summary.\n\nUNRECOGNIZED LABEL:\nStill attached to preceding section.\n\nUpdated summary."
+    )
+
+
+def test_pdf_exporter_unicode_metadata_and_bullet_preflight(
+    tmp_settings, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setattr(pdf_exporter_module, "_FONT_SEARCH_CANDIDATES", ())
+    svc = ReportService(tmp_settings)
+
+    # Pure Latin body/query with Unicode filename must fail cleanly without a Unicode font.
+    stored_fname = svc.create_and_save(
+        analysis_id="analysis-unicode-fname",
+        raw_text="FINDINGS:\nClear synthetic view.",
+        query="Latin query only.",
+        analysis_type=AnalysisType.GENERAL,
+        backend_used=BackendType.MOCK,
+        model_id="mock-model",
+        image_metadata=_meta("صورة_صدر.png"),
+    )
+    with pytest.raises(PdfExportError, match="Unicode TTF font"):
+        PdfExporter(tmp_settings).export_pdf(stored_fname, tmp_path / "u_fname.pdf")
+
+    # Latin report with Unicode prior image filename must fail cleanly without a Unicode font.
+    stored_prior = svc.create_and_save(
+        analysis_id="analysis-unicode-prior",
+        raw_text="COMPARISON:\nDimensions match.",
+        query="Latin comparison query.",
+        analysis_type=AnalysisType.COMPARISON,
+        backend_used=BackendType.MOCK,
+        model_id="mock-model",
+        image_metadata=_meta("current.png"),
+        comparison_metadata=ComparisonMetadata(
+            current_image=_meta("current.png"),
+            prior_image=_meta("سابق.png"),
+            technical_differences={"dimensions": "Match"},
+        ),
+    )
+    with pytest.raises(PdfExportError, match="Unicode TTF font"):
+        PdfExporter(tmp_settings).export_pdf(stored_prior, tmp_path / "u_prior.pdf")
+
+    # Latin report with ASCII warnings/bullets still emits Unicode '•' during rendering.
+    stored_warn = svc.create_and_save(
+        analysis_id="analysis-warn-bullet",
+        raw_text="FINDINGS:\nTruncated output",
+        query="Latin query.",
+        analysis_type=AnalysisType.GENERAL,
+        backend_used=BackendType.MOCK,
+        model_id="mock-model",
+        image_metadata=_meta("plain.png"),
+        finish_reason="length",
+    )
+    with pytest.raises(PdfExportError, match="Unicode TTF font"):
+        PdfExporter(tmp_settings).export_pdf(stored_warn, tmp_path / "u_warn.pdf")
+
+
+def test_pdf_exporter_multipage_mixed_direction_arabic_english(tmp_settings, tmp_path) -> None:
+    svc = ReportService(tmp_settings)
+    repeated_ar = "\n".join(
+        f"- ملاحظة رقم {i}: نص عربي مع مصطلح إنجليزي (CT / CXR {i}x{i})." for i in range(1, 55)
+    )
+    stored = svc.create_and_save(
+        analysis_id="analysis-multipage-mixed",
+        raw_text=f"FINDINGS:\n{repeated_ar}\n\nIMPRESSION:\nSynthetic mixed-direction review complete.",
+        query="Mixed English & العربية review — صورة.png",
+        analysis_type=AnalysisType.REPORT,
+        backend_used=BackendType.MOCK,
+        model_id="mock-model",
+        image_metadata=_meta("صورة_1.png"),
+    )
+    out = PdfExporter(tmp_settings).export_pdf(stored, tmp_path / "multipage_mixed.pdf")
+    raw_pdf = out.read_bytes()
+    assert raw_pdf.startswith(b"%PDF-")
+    assert raw_pdf.count(b"/Type /Page\n") >= 2 or raw_pdf.count(b"/Type /Page ") >= 2
 
 
 def test_reporting_compatibility_shim_exports_same_symbols() -> None:

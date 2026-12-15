@@ -1,0 +1,47 @@
+{
+  "manifest_version": "1.0",
+  "recorded_date": "2026-12-15",
+  "model_id": "google/medgemma-4b-it",
+  "quantized_model_filename": "medgemma-4b-it_Q4_K_M.gguf",
+  "mmproj_filename": "mmproj-medgemma-4b-it-F16.gguf",
+  "weights_location_policy": "Local owner-managed directory passed via scripts/start_llamacpp_server.ps1 (-ModelPath / -MmprojPath); never committed or downloaded automatically.",
+  "provenance": {
+    "status": "local_hash_recorded_upstream_pending",
+    "quantization_repository": "unknown",
+    "quantization_revision": "unknown",
+    "model_size_bytes": 2489894304,
+    "model_sha256": "09e7a3da87cae5ec58f657e09c28c6aa848d91f800fb09076b1c3f15db761b91",
+    "mmproj_size_bytes": 851252000,
+    "mmproj_sha256": "5ef29518b5e438a1a2fdfeada2fe9aa7a78a7df0d654723dcbfaaa374ad3951c",
+    "hash_method": "Read-only PowerShell Get-FileHash -Algorithm SHA256 on 2026-12-15 (Africa/Cairo).",
+    "hash_policy": "A local SHA-256 digest verifies file identity locally only; it does not establish upstream repository provenance."
+  },
+  "runtime": {
+    "backend": "llamacpp_server",
+    "llamacpp_build_ref": "b13171",
+    "llamacpp_binary_sha256": null,
+    "launcher_script": "scripts/start_llamacpp_server.ps1",
+    "launcher_defaults": {
+      "profile": "economic",
+      "context_size": 2048,
+      "parallel_slots": 1,
+      "threads": 6,
+      "threads_batch": 6,
+      "batch_size": 512,
+      "ubatch_size": 256,
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0",
+      "flash_attn": "auto"
+    }
+  },
+  "generation_defaults": {
+    "max_new_tokens": 1024,
+    "temperature": 0.2,
+    "top_p": 0.9,
+    "do_sample": false
+  },
+  "licensing": {
+    "code_license": "pending_owner_decision",
+    "model_terms": "Subject to upstream Google MedGemma / Gemma terms; separate from repository source code."
+  }
+}

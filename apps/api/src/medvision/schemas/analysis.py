@@ -27,7 +27,9 @@ class HealthResponse(BaseModel):
     version: str
     backend: BackendHealth
     local_storage_only: bool = True
-    report_retention_days: int = 30
+    report_retention_days: int
+    auto_cleanup_reports: bool = False
+    max_stored_reports: int = 100
     medical_disclaimer: str
 
 
