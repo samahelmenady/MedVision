@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -60,6 +61,8 @@ def test_truncation_detection_for_length_and_incomplete_ending() -> None:
 
 
 def test_report_persistence_no_duplicate_files_and_arabic_pdf_export(tmp_settings) -> None:
+    if importlib.util.find_spec("uharfbuzz") is None:
+        pytest.skip("Unicode PDF shaping requires the uharfbuzz optional dependency.")
     svc = ReportService(tmp_settings)
     arabic_query = "حلل هذه الصورة الطبية مع الانتباه لدرجة الحرارة ≤ 37.5°"
     arabic_body = (

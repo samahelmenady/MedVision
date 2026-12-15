@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from datetime import UTC, datetime
 
 import pytest
@@ -83,6 +84,8 @@ def test_markdown_renderer_includes_context_and_comparison_headers() -> None:
 
 
 def test_pdf_exporter_renders_arabic_directly(tmp_settings, tmp_path) -> None:
+    if importlib.util.find_spec("uharfbuzz") is None:
+        pytest.skip("Unicode PDF shaping requires the uharfbuzz optional dependency.")
     svc = ReportService(tmp_settings)
     stored = svc.create_and_save(
         analysis_id="analysis-pdf-mod",
@@ -174,6 +177,8 @@ def test_pdf_exporter_unicode_metadata_and_bullet_preflight(
 
 
 def test_pdf_exporter_multipage_mixed_direction_arabic_english(tmp_settings, tmp_path) -> None:
+    if importlib.util.find_spec("uharfbuzz") is None:
+        pytest.skip("Unicode PDF shaping requires the uharfbuzz optional dependency.")
     svc = ReportService(tmp_settings)
     repeated_ar = "\n".join(
         f"- ملاحظة رقم {i}: نص عربي مع مصطلح إنجليزي (CT / CXR {i}x{i})." for i in range(1, 55)

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
+
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from medvision.api.app import create_app
@@ -33,6 +36,8 @@ def test_health_and_openapi_docs(tmp_settings) -> None:
 
 
 def test_create_analysis_and_export_md_and_arabic_pdf(tmp_settings) -> None:
+    if importlib.util.find_spec("uharfbuzz") is None:
+        pytest.skip("Unicode PDF shaping requires the uharfbuzz optional dependency.")
     app = create_app(settings=tmp_settings)
     client = TestClient(app)
 
